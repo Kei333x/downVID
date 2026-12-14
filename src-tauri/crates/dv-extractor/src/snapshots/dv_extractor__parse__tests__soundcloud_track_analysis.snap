@@ -10,7 +10,7 @@ expression: info
   "uploader": "Sample Channel",
   "channelUrl": null,
   "durationS": 143.206,
-  "thumbnail": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-original.jpg",
+  "thumbnail": "https://media.example/artworks/sample-original.jpg",
   "uploadDate": "20121011",
   "isLive": false,
   "formats": [

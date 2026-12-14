@@ -21,70 +21,70 @@
  "thumbnails": [
   {
    "id": "mini",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-mini.jpg",
+   "url": "https://media.example/artworks/sample-mini.jpg",
    "width": 16,
    "height": 16,
    "resolution": "16x16"
   },
   {
    "id": "tiny",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-tiny.jpg",
+   "url": "https://media.example/artworks/sample-tiny.jpg",
    "width": 20,
    "height": 20,
    "resolution": "20x20"
   },
   {
    "id": "small",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-small.jpg",
+   "url": "https://media.example/artworks/sample-small.jpg",
    "width": 32,
    "height": 32,
    "resolution": "32x32"
   },
   {
    "id": "badge",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-badge.jpg",
+   "url": "https://media.example/artworks/sample-badge.jpg",
    "width": 47,
    "height": 47,
    "resolution": "47x47"
   },
   {
    "id": "t67x67",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-t67x67.jpg",
+   "url": "https://media.example/artworks/sample-t67x67.jpg",
    "width": 67,
    "height": 67,
    "resolution": "67x67"
   },
   {
    "id": "large",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-large.jpg",
+   "url": "https://media.example/artworks/sample-large.jpg",
    "width": 100,
    "height": 100,
    "resolution": "100x100"
   },
   {
    "id": "t300x300",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-t300x300.jpg",
+   "url": "https://media.example/artworks/sample-t300x300.jpg",
    "width": 300,
    "height": 300,
    "resolution": "300x300"
   },
   {
    "id": "crop",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-crop.jpg",
+   "url": "https://media.example/artworks/sample-crop.jpg",
    "width": 400,
    "height": 400,
    "resolution": "400x400"
   },
   {
    "id": "t500x500",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-t500x500.jpg",
+   "url": "https://media.example/artworks/sample-t500x500.jpg",
    "width": 500,
    "height": 500,
    "resolution": "500x500"
   },
   {
    "id": "original",
-   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-original.jpg",
+   "url": "https://media.example/artworks/sample-original.jpg",
    "preference": 10
   }
  ],
@@ -118,7 +118,7 @@
  "extractor_key": "Soundcloud",
  "playlist": null,
  "playlist_index": null,
- "thumbnail": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-original.jpg",
+ "thumbnail": "https://media.example/artworks/sample-original.jpg",
  "display_id": "100000001",
  "fulltitle": "Sample Track",
  "duration_string": "2:23",

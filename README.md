@@ -30,7 +30,7 @@ keeps a queue, and remembers your choices.
 - **Sign in when you need to.** Log in to a site in a built-in window to reach content that needs an account.
   Sign-in cookies are saved encrypted with Windows DPAPI in a folder with restricted permissions, and are
   only sent to the site they belong to.
-- **Tidy files.** Metadata, cover art and chapters are embedded in the result.
+- **Tidy files.** Metadata, cover art and chapters are embedded in the result where the format supports it.
 - **Self-updating engine.** yt-dlp is kept up to date from inside the app (automatic by default, can be turned
   off), so downloads keep working when sites change.
 - **English and Italian**, light and dark theme, keyboard navigation and accessible labels.

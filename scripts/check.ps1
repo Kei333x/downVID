@@ -26,10 +26,13 @@ try {
     Step 'vitest'       { pnpm vitest run --passWithNoTests }
     Step 'bindings up to date' {
         pnpm gen:bindings | Out-Null
-        git diff --exit-code -- src/bindings.ts
-        if ($LASTEXITCODE -eq 0 -and (git ls-files --others --exclude-standard -- src/bindings.ts)) {
-            Write-Host 'src/bindings.ts is not tracked by git' -ForegroundColor Yellow
+        if ($LASTEXITCODE -ne 0) { return }
+        if (git ls-files --others --exclude-standard -- src/bindings.ts) {
+            Write-Host 'src/bindings.ts is not tracked by git' -ForegroundColor Red
+            $global:LASTEXITCODE = 1
+            return
         }
+        git diff --exit-code -- src/bindings.ts
     }
 } finally {
     Pop-Location

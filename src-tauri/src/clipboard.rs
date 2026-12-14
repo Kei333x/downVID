@@ -112,13 +112,16 @@ mod tests {
 
     #[test]
     fn single_url_cases() {
-        assert_eq!(single_url("  https://a.it/x  \n"), Some("https://a.it/x"));
-        assert_eq!(single_url("HTTP://a.it"), Some("HTTP://a.it"));
+        assert_eq!(
+            single_url("  https://a.example/x  \n"),
+            Some("https://a.example/x")
+        );
+        assert_eq!(single_url("HTTP://a.example"), Some("HTTP://a.example"));
         assert_eq!(single_url("https://"), None);
-        assert_eq!(single_url("ftp://a.it"), None);
-        assert_eq!(single_url("look at https://a.it"), None);
-        assert_eq!(single_url("https://a.it https://b.it"), None);
-        assert_eq!(single_url("https://a.it\nhttps://b.it"), None);
+        assert_eq!(single_url("ftp://a.example"), None);
+        assert_eq!(single_url("look at https://a.example"), None);
+        assert_eq!(single_url("https://a.example https://b.example"), None);
+        assert_eq!(single_url("https://a.example\nhttps://b.example"), None);
         assert_eq!(single_url(""), None);
     }
 
@@ -127,11 +130,11 @@ mod tests {
         let t0 = Instant::now();
         let mut tr = ClipboardTracker::default();
         assert_eq!(
-            tr.observe("https://a.it/1", t0).as_deref(),
-            Some("https://a.it/1")
+            tr.observe("https://a.example/1", t0).as_deref(),
+            Some("https://a.example/1")
         );
-        assert_eq!(tr.observe("https://a.it/1", at(1, t0)), None);
-        assert_eq!(tr.observe(" https://a.it/1\n", at(2, t0)), None);
+        assert_eq!(tr.observe("https://a.example/1", at(1, t0)), None);
+        assert_eq!(tr.observe(" https://a.example/1\n", at(2, t0)), None);
     }
 
     #[test]
@@ -139,36 +142,39 @@ mod tests {
         let t0 = Instant::now();
         let mut tr = ClipboardTracker::default();
         assert_eq!(tr.observe("hello", t0), None);
-        assert_eq!(tr.observe("https://a.it https://b.it", at(1, t0)), None);
+        assert_eq!(
+            tr.observe("https://a.example https://b.example", at(1, t0)),
+            None
+        );
     }
 
     #[test]
     fn same_url_within_ten_seconds_is_not_reproposed() {
         let t0 = Instant::now();
         let mut tr = ClipboardTracker::default();
-        assert!(tr.observe("https://a.it/1", t0).is_some());
+        assert!(tr.observe("https://a.example/1", t0).is_some());
         // Copy other text, then the same link again within 10 s.
         assert_eq!(tr.observe("text", at(2, t0)), None);
-        assert_eq!(tr.observe("https://a.it/1", at(5, t0)), None);
+        assert_eq!(tr.observe("https://a.example/1", at(5, t0)), None);
         // Ten seconds after the proposal it can be proposed again.
         assert_eq!(tr.observe("text", at(11, t0)), None);
-        assert!(tr.observe("https://a.it/1", at(12, t0)).is_some());
+        assert!(tr.observe("https://a.example/1", at(12, t0)).is_some());
     }
 
     #[test]
     fn different_url_is_proposed_immediately() {
         let t0 = Instant::now();
         let mut tr = ClipboardTracker::default();
-        assert!(tr.observe("https://a.it/1", t0).is_some());
-        assert!(tr.observe("https://a.it/2", at(1, t0)).is_some());
+        assert!(tr.observe("https://a.example/1", t0).is_some());
+        assert!(tr.observe("https://a.example/2", at(1, t0)).is_some());
     }
 
     #[test]
     fn primed_content_is_not_proposed() {
         let t0 = Instant::now();
         let mut tr = ClipboardTracker::default();
-        tr.prime("https://a.it/old");
-        assert_eq!(tr.observe("https://a.it/old", t0), None);
-        assert!(tr.observe("https://a.it/new", at(1, t0)).is_some());
+        tr.prime("https://a.example/old");
+        assert_eq!(tr.observe("https://a.example/old", t0), None);
+        assert!(tr.observe("https://a.example/new", at(1, t0)).is_some());
     }
 }

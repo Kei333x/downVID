@@ -49,7 +49,9 @@
     "resources": {
       "binaries/ffmpeg/*": "ffmpeg/",
       "../LICENSE": "LICENSE",
-      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+      "../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md",
+      "../licenses/*": "licenses/",
+      "sidecars.lock.json": "licenses/sidecars.lock.json"
     },
     "externalBin": [
       "binaries/yt-dlp",

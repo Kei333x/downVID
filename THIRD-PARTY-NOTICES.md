@@ -10,11 +10,15 @@ they are not stored in this repository, and each one stays under its own license
 download URLs and checksums are pinned in [`src-tauri/sidecars.lock.json`](src-tauri/sidecars.lock.json) and
 fetched by [`scripts/fetch-sidecars.ps1`](scripts/fetch-sidecars.ps1).
 
-| Program | Used for | License | Source of the pinned version |
+| Program | Used for | License | Source |
 |---|---|---|---|
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) 2026.12.06 | Reading video pages and downloading media | The Unlicense for yt-dlp's own code. The official Windows executable bundles third-party components under other licenses, including GPLv3+, so the executable as a whole is distributed under GPLv3+; see `THIRD_PARTY_LICENSES.txt` in the yt-dlp release. | <https://github.com/yt-dlp/yt-dlp/tree/2026.12.06> |
-| [FFmpeg](https://ffmpeg.org) n9.0.2-36-g6882969ce9 (`ffmpeg`, `ffprobe` and their DLLs) | Merging, converting and inspecting media | GNU LGPL (the `lgpl-shared` build from BtbN/FFmpeg-Builds; the exact version of the license is stated in the `LICENSE.txt` inside the build archive) | <https://github.com/FFmpeg/FFmpeg/commit/6882969ce9>, build scripts at <https://github.com/BtbN/FFmpeg-Builds/tree/autobuild-2026-10-26-14-25> |
-| [Deno](https://deno.com) v2.9.8 | JavaScript runtime required by yt-dlp for some sites | MIT | <https://github.com/denoland/deno/tree/v2.9.8> |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Reading video pages and downloading media | The Unlicense for yt-dlp's own code. The official Windows executable bundles third-party components under other licenses, including GPLv3+, so the executable as a whole is distributed under GPLv3+. Texts: [`licenses/yt-dlp-LICENSE.txt`](licenses/yt-dlp-LICENSE.txt), [`licenses/yt-dlp-THIRD_PARTY_LICENSES.txt`](licenses/yt-dlp-THIRD_PARTY_LICENSES.txt). | `https://github.com/yt-dlp/yt-dlp/tree/<tag>` |
+| [FFmpeg](https://ffmpeg.org) (`ffmpeg`, `ffprobe` and their DLLs) | Merging, converting and inspecting media | GNU LGPL version 3 (the `lgpl-shared` build from BtbN/FFmpeg-Builds). Text: the `LICENSE.txt` from the build archive, installed next to the binaries. | `https://github.com/FFmpeg/FFmpeg/commit/<commit>` (the commit is the suffix of the pinned version), build scripts at `https://github.com/BtbN/FFmpeg-Builds/tree/<tag>` |
+| [Deno](https://deno.com) | JavaScript runtime required by yt-dlp for some sites | MIT. Text: [`licenses/deno-LICENSE.md`](licenses/deno-LICENSE.md). | `https://github.com/denoland/deno/tree/<tag>` |
+
+The versions, tags and commits to put in those links are the ones in `src-tauri/sidecars.lock.json`. The texts
+in `licenses/` belong to the pinned versions: refresh them when `scripts/fetch-sidecars.ps1 -Update` changes
+the pins.
 
 FFmpeg is installed as a shared build: its DLLs sit next to `ffmpeg.exe` in the installation folder and can be
 replaced with a compatible build of your own.
@@ -25,17 +29,15 @@ endorsed by the FFmpeg, yt-dlp or Deno projects.
 ### If you redistribute an installer
 
 Building downVID for yourself needs nothing more. If you publish an installer, you are redistributing the
-programs above and must comply with their licenses. In particular, ship alongside the binaries:
+programs above and must comply with their licenses. The installer built from this repository ships `LICENSE`,
+this file, everything in `licenses/` and FFmpeg's `LICENSE.txt`, so the license texts and copyright notices
+travel with the binaries.
 
-- the `LICENSE.txt` from the FFmpeg build archive;
-- yt-dlp's `LICENSE` and `THIRD_PARTY_LICENSES.txt` (which includes the GPL text);
-- Deno's `LICENSE.md`;
-- the full list of license texts of the compiled-in libraries (see below);
-- the complete corresponding source of the GPL and LGPL components, offered as those licenses require
-  (including the build scripts); the links above point to the pinned versions, but check that they satisfy
-  the license terms for your way of distributing.
-
-The installer built from this repository currently ships only `LICENSE` and this file.
+What remains your responsibility is the source of the GPL and LGPL components (the yt-dlp executable and
+FFmpeg). Both licenses let you satisfy this by offering the corresponding source from a network location next
+to the binaries: publish, together with the installer, the links above filled in with the pinned tags and
+commits, and make sure they stay reachable for as long as you offer the installer (or host a copy of the
+sources yourself).
 
 ## Libraries compiled into downVID
 
@@ -43,17 +45,16 @@ downVID is built on [Tauri](https://tauri.app) (MIT or Apache-2.0), [React](http
 number of Rust crates and npm packages. All of them use permissive licenses (mostly MIT, Apache-2.0, BSD, ISC,
 Zlib, Unicode-3.0) or the file-level copyleft MPL-2.0; none of them is under the GPL.
 
-The current list can be generated from the lock files (an inventory, not a ready-made notices file for
-redistribution):
+Their license texts and copyright notices are reproduced in
+[`licenses/THIRD-PARTY-LIBRARIES.txt`](licenses/THIRD-PARTY-LIBRARIES.txt), which is generated from the lock
+files and shipped with the installer. Regenerate it after changing dependencies:
 
 ```powershell
-# Rust crates
-cargo install cargo-license
-cargo license --manifest-path src-tauri/Cargo.toml
-
-# npm packages
-pnpm licenses list
+node scripts/gen-third-party-licenses.mjs
 ```
+
+The MPL-2.0 crates (`cssparser`, `selectors`, `dtoa-short`, `option-ext` and their macros) are used unmodified;
+their source is available from the repositories listed in that file.
 
 ## Test data
 

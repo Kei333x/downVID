@@ -11,7 +11,8 @@ starting anything large.
 - **No DRM circumvention**, and no code, assets or text taken from other downloader applications.
 - **No personal data in the repository**: no real names, email addresses, local paths, cookies or signed URLs.
   Test fixtures must be sanitized (`scripts/capture-fixtures.ps1` does it) and examples use `.example` domains.
-- Everything is written in English: code, comments, documentation and commit messages.
+- Everything is written in English: code, comments, documentation and commit messages. The only exceptions
+  are the Italian translation (`src/i18n/it.ts`) and the tests that assert it.
 
 ## Getting started
 

@@ -95,7 +95,7 @@ function Write-Bad ([string]$Name, [string]$Message) { Write-Host ("[{0,-17}] {1
 
 function Invoke-YtDlp([string]$Url, [string]$Mode) {
     # Runs yt-dlp and returns @{ ExitCode; StdOut; StdErr }. stdout is read as UTF-8 (yt-dlp uses --encoding utf-8).
-    $argv = [Collections.Generic.List[string]]@('-J', '--no-warnings', '--no-colors', '--encoding', 'utf-8', '--js-runtimes', "deno:$Deno")
+    $argv = [Collections.Generic.List[string]]@('-J', '--ignore-config', '--no-plugin-dirs', '--no-warnings', '--no-colors', '--encoding', 'utf-8', '--js-runtimes', "deno:$Deno")
     switch ($Mode) {
         'single' { $argv.AddRange([string[]]@('--no-playlist')) }
         'flat'   { $argv.AddRange([string[]]@('--flat-playlist', '--playlist-end', '50')) }
@@ -190,13 +190,15 @@ function Clear-InfoDict([Newtonsoft.Json.Linq.JObject]$Info, [bool]$IsEntry) {
     # Third-party personal data that the parser tests do not need: comments, free-text descriptions,
     # and (for the cases listed in $PersonalUploaders) the name and address of the uploader.
     Remove-Keys $Info @('comments')
-    if ($Info['description'] -is [Newtonsoft.Json.Linq.JValue]) { $Info['description'] = 'Sample description.' }
+    if ($Info['description'] -is [Newtonsoft.Json.Linq.JValue]) { $Info['description'] = [Newtonsoft.Json.Linq.JValue]::new('Sample description.') }
     if ($script:AnonymizeUploader) {
-        foreach ($k in 'uploader', 'channel', 'creator') { if ($null -ne $Info[$k]) { $Info[$k] = 'Sample Channel' } }
-        if ($null -ne $Info['uploader_id']) { $Info['uploader_id'] = '@samplechannel' }
-        if ($null -ne $Info['channel_id']) { $Info['channel_id'] = 'UC0000000000000000000000' }
-        foreach ($k in 'uploader_url', 'channel_url') { if ($null -ne $Info[$k]) { $Info[$k] = 'https://media.example/samplechannel' } }
+        foreach ($k in 'uploader', 'channel', 'creator') { if ($null -ne $Info[$k]) { $Info[$k] = [Newtonsoft.Json.Linq.JValue]::new('Sample Channel') } }
+        if ($null -ne $Info['uploader_id']) { $Info['uploader_id'] = [Newtonsoft.Json.Linq.JValue]::new('@samplechannel') }
+        if ($null -ne $Info['channel_id']) { $Info['channel_id'] = [Newtonsoft.Json.Linq.JValue]::new('UC0000000000000000000000') }
+        foreach ($k in 'uploader_url', 'channel_url') { if ($null -ne $Info[$k]) { $Info[$k] = [Newtonsoft.Json.Linq.JValue]::new('https://media.example/samplechannel') } }
         Remove-Keys $Info @('location')
+        # Tags often repeat the uploader's name.
+        if ($Info['tags'] -is [Newtonsoft.Json.Linq.JArray]) { $Info['tags'] = [Newtonsoft.Json.Linq.JArray]::new() }
     }
 
     # Top-level `url`: in single-format videos (SoundCloud, Bandcamp, ...) it is the signed media URL.
@@ -250,7 +252,8 @@ function Find-ForbiddenStrings([Newtonsoft.Json.Linq.JToken]$Token, [string]$Pat
     }
     elseif ($Token -is [Newtonsoft.Json.Linq.JValue] -and $Token.Type -eq [Newtonsoft.Json.Linq.JTokenType]::String) {
         $s = $Token.ToString()
-        if ($s -match $ForbiddenRx) { "${Path}: $($Matches[0]) in '$($s.Substring(0, [Math]::Min(80, $s.Length)))'" }
+        # Only the location is reported: the value itself must not end up in a console or CI log.
+        if ($s -match $ForbiddenRx) { "${Path} (string of $($s.Length) characters)" }
     }
 }
 
@@ -304,13 +307,12 @@ foreach ($case in $selected) {
         $bad = @(Find-ForbiddenStrings $info)
         if ($bad.Count -gt 0) { throw "leftover sensitive data:`n  " + ($bad -join "`n  ") }
 
-        [IO.File]::WriteAllText($dest, $text, [Text.UTF8Encoding]::new($false))
-
-        # Re-read check with PowerShell's JSON parser.
-        Get-Content -LiteralPath $dest -Raw | ConvertFrom-Json -Depth 64 | Out-Null
-        if (Select-String -LiteralPath $dest -Pattern 'ip=|expire=|sig=|signature=' -Quiet) {
-            throw 'the written file still contains ip=/expire=/sig=/signature='
+        # Validate the serialized text before it replaces the fixture, so a rejected capture never lands on disk.
+        $text | ConvertFrom-Json -Depth 64 | Out-Null
+        if ($text -match 'ip=|expire=|sig=|signature=') {
+            throw 'the serialized fixture still contains ip=/expire=/sig=/signature='
         }
+        [IO.File]::WriteAllText($dest, $text, [Text.UTF8Encoding]::new($false))
 
         $kind = if ($null -ne $info['_type']) { $info['_type'].ToString() } else { 'video' }
         $summary = if ($kind -eq 'playlist') { "playlist, $(@($info['entries']).Count) entries" }

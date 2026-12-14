@@ -43,7 +43,7 @@ depend on them.
 - `comments` are dropped, `description` is replaced by a placeholder, and email addresses anywhere in the
   file become `user@example.com`;
 - for samples whose uploader is a private person, the uploader and channel fields are replaced by
-  `Sample Channel`; titles that name private people are replaced by neutral ones;
+  `Sample Channel` and the tags are dropped; titles that name private people are replaced by hand;
 - in `flat` playlist entries the `url` is the public page of the video and is kept; thumbnails are public and kept.
 
 The script fails if, after cleaning, any string still contains `ip=`, `expire=`, `sig=`, `signature=`

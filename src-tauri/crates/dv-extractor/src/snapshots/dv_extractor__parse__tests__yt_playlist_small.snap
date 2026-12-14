@@ -17,7 +17,7 @@ expression: res
       "url": "https://www.youtube.com/watch?v=StnulcC9-3U",
       "title": "CREATORS - BCON LIVE PODCAST #BCON22",
       "durationS": 4387.0,
-      "thumbnail": "https://i.ytimg.com/vi/StnulcC9-3U/hqdefault.jpg?sqp=-oaymwE2CNACELwBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIFooUDAP&rs=AOn4CLDHYhuRNAgvpG-4Oc59D7PJYFBy8w",
+      "thumbnail": "https://i.ytimg.com/vi/StnulcC9-3U/hqdefault.jpg",
       "uploader": "Blender"
     },
     {
@@ -26,7 +26,7 @@ expression: res
       "url": "https://www.youtube.com/watch?v=buKD5LMmrwo",
       "title": "DEVELOPERS - BCON LIVE PODCAST #BCON22",
       "durationS": 3567.0,
-      "thumbnail": "https://i.ytimg.com/vi/buKD5LMmrwo/hqdefault.jpg?sqp=-oaymwE2CNACELwBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIFkoSzAP&rs=AOn4CLDQmQWd84AkTUC3wzULUhfLn7D74g",
+      "thumbnail": "https://i.ytimg.com/vi/buKD5LMmrwo/hqdefault.jpg",
       "uploader": "Blender"
     },
     {
@@ -35,7 +35,7 @@ expression: res
       "url": "https://www.youtube.com/watch?v=FgQf_09Ps4E",
       "title": "Making a Living with Blender - BCON LIVE PODCAST #BCON22",
       "durationS": 3797.0,
-      "thumbnail": "https://i.ytimg.com/vi/FgQf_09Ps4E/hqdefault.jpg?sqp=-oaymwE2CNACELwBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhyIEQoNzAP&rs=AOn4CLBN4xtscAiVixLCeckULiQKMIQn2A",
+      "thumbnail": "https://i.ytimg.com/vi/FgQf_09Ps4E/hqdefault.jpg",
       "uploader": "Blender"
     },
     {
@@ -44,7 +44,7 @@ expression: res
       "url": "https://www.youtube.com/watch?v=hZTcM7WPZis",
       "title": "THE FUTURE OF BLENDER - #BCON22 LIVE PODCAST",
       "durationS": 5878.0,
-      "thumbnail": "https://i.ytimg.com/vi/hZTcM7WPZis/hqdefault.jpg?sqp=-oaymwEcCNACELwBSFXyq4qpAw4IARUAAIhCGAFwAcABBg==&rs=AOn4CLAwiYoXXO7WJAqeJMAbqRPg8ZBOEQ",
+      "thumbnail": "https://i.ytimg.com/vi/hZTcM7WPZis/hqdefault.jpg",
       "uploader": "Blender"
     },
     {
@@ -53,7 +53,7 @@ expression: res
       "url": "https://www.youtube.com/watch?v=PqVPDEP7WkE",
       "title": "BUILDING BLENDER PRODUCTS - BCON LIVE PODCAST #BCON22",
       "durationS": 4356.0,
-      "thumbnail": "https://i.ytimg.com/vi/PqVPDEP7WkE/hqdefault.jpg?sqp=-oaymwE2CNACELwBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIFgoRDAP&rs=AOn4CLC5QyA5C0pB-jBve5NzgBQsBdCLxA",
+      "thumbnail": "https://i.ytimg.com/vi/PqVPDEP7WkE/hqdefault.jpg",
       "uploader": "Blender"
     },
     {
@@ -62,7 +62,7 @@ expression: res
       "url": "https://www.youtube.com/watch?v=NKKBssMyo2k",
       "title": "VFX IN BLENDER - BCON LIVE PODCAST #BCON22",
       "durationS": 3793.0,
-      "thumbnail": "https://i.ytimg.com/vi/NKKBssMyo2k/hqdefault.jpg?sqp=-oaymwE2CNACELwBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARh_IDsoJjAP&rs=AOn4CLCI4W0bmkNa5E91VWAK4S8bMArLrg",
+      "thumbnail": "https://i.ytimg.com/vi/NKKBssMyo2k/hqdefault.jpg",
       "uploader": "Blender"
     },
     {
@@ -71,7 +71,7 @@ expression: res
       "url": "https://www.youtube.com/watch?v=4UTJ_A0J6Aw",
       "title": "THE SILENT FORCES BEHIND BLENDER - BCON LIVE PODCAST #BCON22",
       "durationS": 5422.0,
-      "thumbnail": "https://i.ytimg.com/vi/4UTJ_A0J6Aw/hqdefault.jpg?sqp=-oaymwE2CNACELwBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIFsoUDAP&rs=AOn4CLCB_io5pp9I1Lll5Vmlghh5uD3nag",
+      "thumbnail": "https://i.ytimg.com/vi/4UTJ_A0J6Aw/hqdefault.jpg",
       "uploader": "Blender"
     },
     {
@@ -80,7 +80,7 @@ expression: res
       "url": "https://www.youtube.com/watch?v=OZ1SWl-6PYo",
       "title": "GEO NODES + WRAP UP! - BCON LIVE PODCAST #BCON22",
       "durationS": 3309.0,
-      "thumbnail": "https://i.ytimg.com/vi/OZ1SWl-6PYo/hqdefault.jpg?sqp=-oaymwE2CNACELwBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgB_gmAAtAFigIMCAAQARhlIGAoUzAP&rs=AOn4CLBrS8lElM5UdT1pCvzznjf3mKcVLQ",
+      "thumbnail": "https://i.ytimg.com/vi/OZ1SWl-6PYo/hqdefault.jpg",
       "uploader": "Blender"
     }
   ]

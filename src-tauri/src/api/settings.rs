@@ -425,19 +425,22 @@ mod tests {
 
     #[test]
     fn url_list_handles_bom_comments_duplicates_and_junk() {
-        let text = "\u{feff}# list\r\n  https://a.it/1  \r\n\r\nnot a url\r\nhttps://a.it/2\r\nhttps://a.it/1\r\n# https://c.it\r\nftp://x.it\r\nhttps://b.it/a b\r\n";
-        assert_eq!(parse_url_list(text), ["https://a.it/1", "https://a.it/2"]);
+        let text = "\u{feff}# list\r\n  https://a.example/1  \r\n\r\nnot a url\r\nhttps://a.example/2\r\nhttps://a.example/1\r\n# https://c.it\r\nftp://x.it\r\nhttps://b.example/a b\r\n";
+        assert_eq!(
+            parse_url_list(text),
+            ["https://a.example/1", "https://a.example/2"]
+        );
     }
 
     #[test]
     fn url_list_is_capped() {
         let mut text = String::new();
         for i in 0..MAX_IMPORT_URLS + 50 {
-            writeln!(text, "https://a.it/{i}").expect("write to String");
+            writeln!(text, "https://a.example/{i}").expect("write to String");
         }
         let urls = parse_url_list(&text);
         assert_eq!(urls.len(), MAX_IMPORT_URLS);
-        assert_eq!(urls[0], "https://a.it/0");
+        assert_eq!(urls[0], "https://a.example/0");
     }
 
     #[test]
@@ -456,8 +459,8 @@ mod tests {
             }),
             ..Settings::default()
         };
-        let new = smart_download(&settings, "https://a.it/v", r"C:\out".to_owned());
-        assert_eq!(new.url, "https://a.it/v");
+        let new = smart_download(&settings, "https://a.example/v", r"C:\out".to_owned());
+        assert_eq!(new.url, "https://a.example/v");
         assert_eq!(new.title, None);
         assert_eq!(new.output_dir, r"C:\out");
         assert_eq!(new.request, settings.smart_request);
@@ -496,8 +499,8 @@ mod tests {
     #[test]
     fn link_validation() {
         assert_eq!(
-            validate_link("  https://a.it/x ").ok().as_deref(),
-            Some("https://a.it/x")
+            validate_link("  https://a.example/x ").ok().as_deref(),
+            Some("https://a.example/x")
         );
         let err = validate_link("hello").expect_err("not a URL");
         assert_eq!(err.code, ErrorCode::Unsupported);

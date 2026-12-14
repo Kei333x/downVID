@@ -961,7 +961,7 @@
    "id": "26"
   },
   {
-   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/mqdefault.jpg?sqp=-oaymwEmCMACELQB8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA8=&rs=AOn4CLBRVpapZEM7Lkg18qfB9zqpZTRA8Q",
+   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/mqdefault.jpg",
    "height": 180,
    "width": 320,
    "preference": -11,
@@ -989,7 +989,7 @@
    "id": "31"
   },
   {
-   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwE1CKgBEF5IVfKriqkDKAgBFQAAiEIYAXABwAEG8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA8=&rs=AOn4CLD0z8RhQhBpOGg7rE1WwNmsXhJviQ",
+   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
    "height": 94,
    "width": 168,
    "preference": -7,
@@ -997,7 +997,7 @@
    "resolution": "168x94"
   },
   {
-   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwE1CMQBEG5IVfKriqkDKAgBFQAAiEIYAXABwAEG8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA8=&rs=AOn4CLDEByjISd3w-TM9Pzzz3rxWDxLQNw",
+   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
    "height": 110,
    "width": 196,
    "preference": -7,
@@ -1005,7 +1005,7 @@
    "resolution": "196x110"
   },
   {
-   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwE2CPYBEIoBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgBvgKAAvABigIMCAAQARhVIFkoZTAP&rs=AOn4CLAtWrYHlO_zHK-I-52tzA86tqSeAw",
+   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
    "height": 138,
    "width": 246,
    "preference": -7,
@@ -1013,7 +1013,7 @@
    "resolution": "246x138"
   },
   {
-   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwE2CNACELwBSFXyq4qpAygIARUAAIhCGAFwAcABBvABAfgBvgKAAvABigIMCAAQARhVIFkoZTAP&rs=AOn4CLB7NY0fx4yZYDj27223V3b7Sowf5w",
+   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
    "height": 188,
    "width": 336,
    "preference": -7,
@@ -1021,7 +1021,7 @@
    "resolution": "336x188"
   },
   {
-   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA8=&rs=AOn4CLA9eLBatYv9WbkD4BbZ2Im-biSPTw",
+   "url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
    "height": 360,
    "width": 480,
    "preference": -7,
@@ -1064,7 +1064,7 @@
    "id": "43"
   }
  ],
- "thumbnail": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA8=&rs=AOn4CLA9eLBatYv9WbkD4BbZ2Im-biSPTw",
+ "thumbnail": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
  "description": "Sample description.",
  "channel_id": "UC0000000000000000000000",
  "channel_url": "https://www.youtube.com/@samplechannel",

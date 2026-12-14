@@ -45,6 +45,7 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
 | `src-tauri/binaries/` | Helper executables, downloaded by `scripts/fetch-sidecars.ps1` (not stored in git). |
 | `src-tauri/sidecars.lock.json` | Pinned versions, URLs and SHA-256 checksums of the helper executables. |
 | `scripts/` | Checks, end-to-end and regression runners, fixture capture. |
+| `licenses/` | License texts of the bundled helper programs, shipped with the installer. |
 | `tests/fixtures/` | Sanitized samples of yt-dlp and ffprobe output used by the parser tests. |
 | `tests/e2e/` | End-to-end scenarios that drive the real application through the Chrome DevTools Protocol. |
 
@@ -59,19 +60,19 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
 | `dv-store` | SQLite persistence (history, queue state, subscriptions). |
 | `dv-subs` | Channel subscriptions and their periodic checks. |
 | `dv-sidecar` | Locating the helper executables, checking their versions and updating yt-dlp. |
-| `dv-auth` | Sign-in cookies: read from the sign-in WebView2 window, stored encrypted, exported for yt-dlp only while a download needs them. |
+| `dv-auth` | Sign-in cookies: read from the sign-in WebView2 window, stored encrypted, exported to a temporary file for yt-dlp only while an analysis, a download or a subscription check needs them. |
 
 ## How a download flows
 
-1. The user pastes a link. The interface calls the `analyze` command.
+1. The user pastes a link. The interface calls the `analyze_url` command (`analyzeUrl` in the bindings).
 2. `dv-extractor` runs `yt-dlp -J` and parses the result into a typed description of the available formats,
    subtitles and playlist entries.
-3. The user picks quality and format (or Smart Mode applies the saved preset). The choice is turned into a
-   yt-dlp format selector.
+3. The user picks quality and format, and the choice is turned into a yt-dlp format selector. With Smart Mode
+   the saved preset is applied and the link is queued directly, without the dialog.
 4. `dv-queue` schedules the job, starts yt-dlp inside a Windows Job Object so that no helper process
    outlives the application, and parses its progress lines into typed events for the interface.
-5. yt-dlp calls FFmpeg to merge, convert and embed metadata as required. downVID then runs ffprobe on the
-   result, moves the file to the chosen folder and records the job in the history.
+5. yt-dlp calls FFmpeg to merge, convert and embed metadata as required, and moves the file to the chosen
+   folder. downVID then runs ffprobe on the result and records the job in the history.
 
 ## Testing
 

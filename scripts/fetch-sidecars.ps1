@@ -94,7 +94,7 @@ function Assert-Sha256([string]$Name, [string]$Path, [string]$Expected, [string]
     return $actual
 }
 
-# Parse "<hash>  <filename>" style checksum lists (sha256sum / yt-dlp SHA2-256SUMS / BtbN checksums.sha256).
+# Parse "<hash>  <filename>" style checksum lists (sha256sum / yt-dlp SHA2-256SUMS / FFmpeg-Builds checksums.sha256).
 function Find-ChecksumFor([string]$Text, [string]$FileName) {
     foreach ($line in ($Text -split "`r?`n")) {
         if ($line -match '^\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$' -and ($Matches[2] -eq $FileName -or $Matches[2] -like "*/$FileName")) {
@@ -164,17 +164,17 @@ function Resolve-YtDlp {
 }
 
 function Resolve-Ffmpeg {
-    # BtbN's `latest` tag is a rolling release whose assets are replaced in place. Pin the permanent dated twin
-    # (`autobuild-YYYY-MM-DD-HH-MM`) instead so the URL + archive hash stay reproducible.
-    $latest = Invoke-GitHubApi '/repos/BtbN/FFmpeg-Builds/releases/latest'
-    $tag = $null
-    if ($latest.name -match '(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})') { $tag = "autobuild-$($Matches[1])-$($Matches[2])-$($Matches[3])" }
+    # The `latest` tag is a rolling release whose assets are replaced in place, and the dated daily builds
+    # (`autobuild-YYYY-MM-DD-HH-MM`) are deleted after about two weeks. Only the last build of each month is kept
+    # for years, so pin the newest dated build that has already survived that clean-up: its URL and archive hash
+    # stay reproducible.
+    $cutoff = (Get-Date).ToUniversalTime().AddDays(-20)
     $rel = $null
-    if ($tag) { try { $rel = Invoke-GitHubApi "/repos/BtbN/FFmpeg-Builds/releases/tags/$tag" } catch { $rel = $null } }
-    if (-not $rel) {
-        $rel = Invoke-GitHubApi '/repos/BtbN/FFmpeg-Builds/releases?per_page=5' | Where-Object { $_.tag_name -like 'autobuild-*' } | Select-Object -First 1
-        if (-not $rel) { throw 'could not find a dated BtbN/FFmpeg-Builds autobuild release' }
+    foreach ($candidate in @(Invoke-GitHubApi '/repos/FFmpeg-Builds/FFmpeg-Builds/releases?per_page=60' | ForEach-Object { $_ })) {
+        $m = [regex]::Match([string]$candidate.tag_name, '^autobuild-(\d{4})-(\d{2})-(\d{2})-')
+        if ($m.Success -and ([datetime]::new([int]$m.Groups[1].Value, [int]$m.Groups[2].Value, [int]$m.Groups[3].Value) -le $cutoff)) { $rel = $candidate; break }
     }
+    if (-not $rel) { throw 'could not find a retained (monthly) FFmpeg-Builds/FFmpeg-Builds autobuild release' }
     # Release-branch (n<major>.<minor>...), shared, LGPL, win64. Pick the highest release branch.
     $candidates = foreach ($a in $rel.assets) {
         if ($a.name -match '^ffmpeg-n(\d+)\.(\d+)[^/]*-win64-lgpl-shared-\1\.\2\.zip$') {
@@ -182,15 +182,15 @@ function Resolve-Ffmpeg {
         }
     }
     $pick = $candidates | Sort-Object major, minor -Descending | Select-Object -First 1
-    if (-not $pick) { throw "no ffmpeg-n*-win64-lgpl-shared-*.zip asset in BtbN release $($rel.tag_name)" }
+    if (-not $pick) { throw "no ffmpeg-n*-win64-lgpl-shared-*.zip asset in FFmpeg-Builds release $($rel.tag_name)" }
     $sums = $rel.assets | Where-Object name -eq 'checksums.sha256'
-    if (-not $sums) { throw "BtbN release $($rel.tag_name) lacks checksums.sha256" }
+    if (-not $sums) { throw "FFmpeg-Builds release $($rel.tag_name) lacks checksums.sha256" }
     $upstreamSha = Find-ChecksumFor (Get-RemoteText $sums.browser_download_url) $pick.asset.name
     $version = [IO.Path]::GetFileNameWithoutExtension($pick.asset.name) -replace '^ffmpeg-', '' -replace '-win64-lgpl-shared-[\d.]+$', ''
     [ordered]@{
         name     = 'ffmpeg'
         version  = $version
-        source   = [ordered]@{ repo = 'BtbN/FFmpeg-Builds'; tag = $rel.tag_name; url = $pick.asset.browser_download_url; checksumUrl = $sums.browser_download_url }
+        source   = [ordered]@{ repo = 'FFmpeg-Builds/FFmpeg-Builds'; tag = $rel.tag_name; url = $pick.asset.browser_download_url; checksumUrl = $sums.browser_download_url }
         archive  = [ordered]@{ sha256 = $null }
         installDir  = 'ffmpeg'
         legacyFiles = @("ffmpeg-$Triple.exe", "ffprobe-$Triple.exe")
@@ -274,6 +274,8 @@ function Install-Entry([System.Collections.IDictionary]$Entry, [string]$TempDir,
             } finally { $zip.Dispose() }
             if (-not ($found.Name -contains 'ffmpeg.exe' -and $found.Name -contains 'ffprobe.exe')) { throw "[$name] archive lacks ffmpeg.exe/ffprobe.exe in bin/" }
             $Entry.binaries = @($found | ForEach-Object { [ordered]@{ file = "$($Entry.installDir)/$($_.Name)"; entry = "*/bin/$($_.Name)"; sha256 = $null } })
+            # The license text travels with the binaries (the LGPL requires it) and is bundled like them.
+            $Entry.binaries += [ordered]@{ file = "$($Entry.installDir)/LICENSE.txt"; entry = '*/LICENSE.txt'; sha256 = $null }
         }
         $map = @{}
         foreach ($b in $Entry.binaries) { $map[$b.entry] = Join-Path $TempDir "$name-$($b.file.Replace('/', '_'))" }

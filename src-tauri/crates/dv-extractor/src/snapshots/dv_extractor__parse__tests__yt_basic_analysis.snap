@@ -10,7 +10,7 @@ expression: info
   "uploader": "Sample Channel",
   "channelUrl": "https://www.youtube.com/@samplechannel",
   "durationS": 19.0,
-  "thumbnail": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA8=&rs=AOn4CLA9eLBatYv9WbkD4BbZ2Im-biSPTw",
+  "thumbnail": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg",
   "uploadDate": "20050424",
   "isLive": false,
   "formats": [
