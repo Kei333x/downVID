@@ -199,6 +199,9 @@ async fn pause_racing_natural_exit_is_always_consistent() {
     let queue = h.start(h.config()).await;
 
     // Calibration: time between the first line and the `Done` event of a job that exits on its own.
+    // Under load a sample can be far too slow (a spike during the three runs): then every pause
+    // would land after the exit and never reach the active job. The estimate is therefore
+    // lowered whenever a later job is seen to finish on its own sooner.
     let mut calibrated = Duration::MAX;
     for _ in 0..3 {
         let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
@@ -229,6 +232,11 @@ async fn pause_racing_natural_exit_is_always_consistent() {
         match h.sink.wait_settled(&id).await {
             S::Done => {
                 done += 1;
+                if !accepted {
+                    let observed =
+                        status_at(&h, &id, S::Done).duration_since(first_progress_at(&h, &id));
+                    calibrated = calibrated.min(observed);
+                }
                 // Intent recorded, but the process had already exited on its own.
                 accepted_but_done += u32::from(accepted);
                 assert!(final_file.exists(), "Done without a final file");

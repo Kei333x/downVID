@@ -42,12 +42,16 @@ depend on them.
 - `cookies`, `http_headers` and `__x_forwarded_for_ip` are dropped from every object at any depth;
 - `comments` are dropped, `description` is replaced by a placeholder, and email addresses anywhere in the
   file become `user@example.com`;
-- for samples whose uploader is a private person, the uploader and channel fields are replaced by
-  `Sample Channel` and the tags are dropped; titles that name private people are replaced by hand;
+- for samples whose uploader is a private person, every uploader, channel, creator and artist field and URL
+  (also in playlist entries) is replaced by `Sample Channel` placeholders, `title`, `fulltitle` and `alt_title`
+  by `Sample video`, and the tags are dropped;
+- sensitive query parameters (token, signature, `Policy`, `Key-Pair-Id`, `X-Amz-*`, expiry, ...) are removed from
+  every URL, and the opaque query string of `i.ytimg.com` thumbnails is dropped; `?v=<id>` is kept;
 - in `flat` playlist entries the `url` is the public page of the video and is kept; thumbnails are public and kept.
 
-The script fails if, after cleaning, any string still contains `ip=`, `expire=`, `sig=`, `signature=`
-(case-insensitive) or an IPv4 address.
+The script fails if, after cleaning, any string still contains a signing parameter (`ip=`, `expire(s)=`,
+`sig=`, `signature=`, `token=`, `policy=`, `key-pair-id=`, `hdnea=`; case-insensitive), an IPv4 or IPv6
+address, or `user:pass@` credentials in a URL.
 
 ### Regenerating
 

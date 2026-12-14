@@ -13,12 +13,12 @@ fetched by [`scripts/fetch-sidecars.ps1`](scripts/fetch-sidecars.ps1).
 | Program | Used for | License | Source |
 |---|---|---|---|
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Reading video pages and downloading media | The Unlicense for yt-dlp's own code. The official Windows executable bundles third-party components under other licenses, including GPLv3+, so the executable as a whole is distributed under GPLv3+. Texts: [`licenses/yt-dlp-LICENSE.txt`](licenses/yt-dlp-LICENSE.txt), [`licenses/yt-dlp-THIRD_PARTY_LICENSES.txt`](licenses/yt-dlp-THIRD_PARTY_LICENSES.txt). | `https://github.com/yt-dlp/yt-dlp/tree/<tag>` |
-| [FFmpeg](https://ffmpeg.org) (`ffmpeg`, `ffprobe` and their DLLs) | Merging, converting and inspecting media | GNU LGPL version 3 (the `lgpl-shared` build from BtbN/FFmpeg-Builds). Text: the `LICENSE.txt` from the build archive, installed next to the binaries. | `https://github.com/FFmpeg/FFmpeg/commit/<commit>` (the commit is the suffix of the pinned version), build scripts at `https://github.com/BtbN/FFmpeg-Builds/tree/<tag>` |
+| [FFmpeg](https://ffmpeg.org) (`ffmpeg`, `ffprobe` and their DLLs) | Merging, converting and inspecting media | GNU LGPL version 3 (the `lgpl-shared` build from FFmpeg-Builds/FFmpeg-Builds). Text: the `LICENSE.txt` from the build archive, installed next to the binaries. | `https://github.com/FFmpeg/FFmpeg/commit/<commit>` (the commit is the suffix of the pinned version), build scripts at `https://github.com/FFmpeg-Builds/FFmpeg-Builds/tree/<tag>` |
 | [Deno](https://deno.com) | JavaScript runtime required by yt-dlp for some sites | MIT. Text: [`licenses/deno-LICENSE.md`](licenses/deno-LICENSE.md). | `https://github.com/denoland/deno/tree/<tag>` |
 
 The versions, tags and commits to put in those links are the ones in `src-tauri/sidecars.lock.json`. The texts
-in `licenses/` belong to the pinned versions: refresh them when `scripts/fetch-sidecars.ps1 -Update` changes
-the pins.
+in `licenses/` belong to the pinned versions: after `scripts/fetch-sidecars.ps1 -Update` changes the pins,
+refresh them and regenerate `licenses/SOURCES.md` with `node scripts/gen-source-offer.mjs`.
 
 FFmpeg is installed as a shared build: its DLLs sit next to `ffmpeg.exe` in the installation folder and can be
 replaced with a compatible build of your own.
@@ -35,9 +35,9 @@ travel with the binaries.
 
 What remains your responsibility is the source of the GPL and LGPL components (the yt-dlp executable and
 FFmpeg). Both licenses let you satisfy this by offering the corresponding source from a network location next
-to the binaries: publish, together with the installer, the links above filled in with the pinned tags and
-commits, and make sure they stay reachable for as long as you offer the installer (or host a copy of the
-sources yourself).
+to the binaries. `licenses/SOURCES.md` (bundled in the installer, generated from the pinned versions) lists the
+exact upstream source locations. They are upstream URLs that may disappear, so archive copies of those sources
+and build scripts and offer them next to the installer for as long as you offer the installer.
 
 ## Libraries compiled into downVID
 

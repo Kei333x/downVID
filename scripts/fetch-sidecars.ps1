@@ -166,38 +166,62 @@ function Resolve-YtDlp {
 function Resolve-Ffmpeg {
     # The `latest` tag is a rolling release whose assets are replaced in place, and the dated daily builds
     # (`autobuild-YYYY-MM-DD-HH-MM`) are deleted after about two weeks. Only the last build of each month is kept
-    # for years, so pin the newest dated build that has already survived that clean-up: its URL and archive hash
-    # stay reproducible.
+    # for years, so pin a dated build that is old enough to have survived the clean-up AND is the last dated
+    # release of its calendar month among the listed ones (a retained monthly build). Its URL and archive hash
+    # then stay reproducible. Candidates are tried newest first; the first with a matching asset and checksum file wins.
     $cutoff = (Get-Date).ToUniversalTime().AddDays(-20)
-    $rel = $null
-    foreach ($candidate in @(Invoke-GitHubApi '/repos/FFmpeg-Builds/FFmpeg-Builds/releases?per_page=60' | ForEach-Object { $_ })) {
-        $m = [regex]::Match([string]$candidate.tag_name, '^autobuild-(\d{4})-(\d{2})-(\d{2})-')
-        if ($m.Success -and ([datetime]::new([int]$m.Groups[1].Value, [int]$m.Groups[2].Value, [int]$m.Groups[3].Value) -le $cutoff)) { $rel = $candidate; break }
+    $dated = [Collections.Generic.List[object]]::new()
+    for ($page = 1; $page -le 15; $page++) {
+        $batch = @(Invoke-GitHubApi "/repos/FFmpeg-Builds/FFmpeg-Builds/releases?per_page=100&page=$page" | ForEach-Object { $_ })
+        if ($batch.Count -eq 0) { break }
+        foreach ($r in $batch) {
+            $m = [regex]::Match([string]$r.tag_name, '^autobuild-(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})$')
+            if ($m.Success -and -not $r.draft -and -not $r.prerelease) {
+                $dated.Add([pscustomobject]@{
+                    rel   = $r
+                    month = "$($m.Groups[1].Value)-$($m.Groups[2].Value)"
+                    date  = [datetime]::new([int]$m.Groups[1].Value, [int]$m.Groups[2].Value, [int]$m.Groups[3].Value)
+                })
+            }
+        }
+        if ($batch.Count -lt 100) { break }
     }
-    if (-not $rel) { throw 'could not find a retained (monthly) FFmpeg-Builds/FFmpeg-Builds autobuild release' }
-    # Release-branch (n<major>.<minor>...), shared, LGPL, win64. Pick the highest release branch.
-    $candidates = foreach ($a in $rel.assets) {
-        if ($a.name -match '^ffmpeg-n(\d+)\.(\d+)[^/]*-win64-lgpl-shared-\1\.\2\.zip$') {
-            [pscustomobject]@{ asset = $a; major = [int]$Matches[1]; minor = [int]$Matches[2] }
+    # Tags embed a zero-padded timestamp, so the lexicographically greatest tag of a month is its last build.
+    $lastOfMonth = @{}
+    foreach ($d in $dated) {
+        if (-not $lastOfMonth.ContainsKey($d.month) -or [string]$d.rel.tag_name -gt [string]$lastOfMonth[$d.month].rel.tag_name) { $lastOfMonth[$d.month] = $d }
+    }
+    $retained = @($lastOfMonth.Values | Where-Object { $_.date -le $cutoff } | Sort-Object { $_.rel.tag_name } -Descending)
+    if ($retained.Count -eq 0) { throw 'could not find a retained (month-end) FFmpeg-Builds/FFmpeg-Builds autobuild release' }
+
+    $skipped = [Collections.Generic.List[string]]::new()
+    foreach ($c in $retained) {
+        $rel = $c.rel
+        # Release-branch (n<major>.<minor>...), shared, LGPL, win64. Pick the highest release branch.
+        $assets = foreach ($a in $rel.assets) {
+            if ($a.name -match '^ffmpeg-n(\d+)\.(\d+)[^/]*-win64-lgpl-shared-\1\.\2\.zip$') {
+                [pscustomobject]@{ asset = $a; major = [int]$Matches[1]; minor = [int]$Matches[2] }
+            }
+        }
+        $pick = $assets | Sort-Object major, minor -Descending | Select-Object -First 1
+        $sums = $rel.assets | Where-Object name -eq 'checksums.sha256'
+        if (-not $pick -or -not $sums) { $skipped.Add("$($rel.tag_name) (missing asset or checksums.sha256)"); continue }
+        try { $upstreamSha = Find-ChecksumFor (Get-RemoteText $sums.browser_download_url) $pick.asset.name }
+        catch { $skipped.Add("$($rel.tag_name) ($($_.Exception.Message))"); continue }
+        $version = [IO.Path]::GetFileNameWithoutExtension($pick.asset.name) -replace '^ffmpeg-', '' -replace '-win64-lgpl-shared-[\d.]+$', ''
+        return [ordered]@{
+            name     = 'ffmpeg'
+            version  = $version
+            source   = [ordered]@{ repo = 'FFmpeg-Builds/FFmpeg-Builds'; tag = $rel.tag_name; url = $pick.asset.browser_download_url; checksumUrl = $sums.browser_download_url }
+            archive  = [ordered]@{ sha256 = $null }
+            installDir  = 'ffmpeg'
+            legacyFiles = @("ffmpeg-$Triple.exe", "ffprobe-$Triple.exe")
+            # Filled from the archive's bin/ folder (everything except ffplay) once it is downloaded.
+            binaries = @()
+            _upstreamSha = $upstreamSha
         }
     }
-    $pick = $candidates | Sort-Object major, minor -Descending | Select-Object -First 1
-    if (-not $pick) { throw "no ffmpeg-n*-win64-lgpl-shared-*.zip asset in FFmpeg-Builds release $($rel.tag_name)" }
-    $sums = $rel.assets | Where-Object name -eq 'checksums.sha256'
-    if (-not $sums) { throw "FFmpeg-Builds release $($rel.tag_name) lacks checksums.sha256" }
-    $upstreamSha = Find-ChecksumFor (Get-RemoteText $sums.browser_download_url) $pick.asset.name
-    $version = [IO.Path]::GetFileNameWithoutExtension($pick.asset.name) -replace '^ffmpeg-', '' -replace '-win64-lgpl-shared-[\d.]+$', ''
-    [ordered]@{
-        name     = 'ffmpeg'
-        version  = $version
-        source   = [ordered]@{ repo = 'FFmpeg-Builds/FFmpeg-Builds'; tag = $rel.tag_name; url = $pick.asset.browser_download_url; checksumUrl = $sums.browser_download_url }
-        archive  = [ordered]@{ sha256 = $null }
-        installDir  = 'ffmpeg'
-        legacyFiles = @("ffmpeg-$Triple.exe", "ffprobe-$Triple.exe")
-        # Filled from the archive's bin/ folder (everything except ffplay) once it is downloaded.
-        binaries = @()
-        _upstreamSha = $upstreamSha
-    }
+    throw "no retained month-end FFmpeg-Builds release has a win64 LGPL shared release-branch asset with a checksum. Tried: $($skipped -join '; ')"
 }
 
 function Resolve-Deno {

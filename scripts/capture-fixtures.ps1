@@ -16,7 +16,12 @@
       - `subtitles` and `automatic_captions`: the file `url`s are signed (YouTube) -> redacted;
       - `cookies` and `http_headers` removed from every object at any depth (Wikimedia puts a GeoIP cookie
         with the user's city in every format);
-      - final check: no string may contain `ip=`, `expire=`, `sig=`, `signature=` or an IPv4 address.
+      - sensitive query parameters (token, signature, Policy, Key-Pair-Id, X-Amz-*, expires, ...) are dropped from
+        every http(s) URL (`original_url`, `webpage_url`, ...) and the opaque query of i.ytimg.com thumbnails is dropped;
+      - for the $PersonalUploaders cases every uploader/channel/creator/artist field and URL, and `title`,
+        `fulltitle`, `alt_title`, are replaced by placeholders (recursively over `entries`);
+      - final check: no string may contain a signing parameter (`ip=`, `expire(s)=`, `sig=`, `signature=`, `token=`,
+        `policy=`, `key-pair-id=`, `hdnea=`), an IPv4/IPv6 address or `user:pass@` URL credentials.
     If a file exceeds 1 MB after sanitizing, `automatic_captions` is reduced to 3 languages.
 
     Needs the network. Tests must NOT use this script: they only read the generated files.
@@ -59,14 +64,27 @@ $Redacted      = 'https://redacted.invalid/'
 $MaxBytes      = 1MB
 $KeepAutoCaps  = 3                      # automatic_captions languages to keep if the file is too large
 $PreferredLang = @('en', 'it')          # languages to prefer when reducing automatic_captions
-# Signed parameters (ip=, expire=, sig=, signature=: unanchored, case-insensitive patterns; Wikimedia's "GeoIP="
-# must trigger the error) or a standalone IPv4 (the lookarounds exclude codec strings such as "vp09.00.11.08"
-# or "av01.0.00M.08.0.110.05").
-$ForbiddenRx   = '(?i)ip=|expire=|sig=|signature=|(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])'
+# Signing parameters (unanchored, case-insensitive patterns; Wikimedia's "GeoIP=" must trigger the error).
+$SigningParamRx = '(?i)ip=|expires?=|sig=|signature=|token=|policy=|key-pair-id=|hdnea='
+# A standalone IPv4 (the lookarounds exclude codec strings such as "vp09.00.11.08" or "av01.0.00M.08.0.110.05").
+$Ipv4Rx         = '(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])'
+# A standalone IPv6 literal: full form, or compressed with "::" (bare "::" and "[00:01:02]" timestamps do not match).
+$Ipv6Rx         = '(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6}::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})?|::[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,6})(?![\w:])'
+# Credentials in a URL authority ("user:pass@host", also percent-encoded).
+$UrlCredsRx     = '://[^/\s?#@]+(?::|%3A)[^/\s?#@]+(?:@|%40)'
+$ForbiddenRx    = "(?i)$($SigningParamRx.Substring(4))|$Ipv4Rx|$Ipv6Rx|$UrlCredsRx"
+# Query parameters dropped from every http(s) URL in the file (the public resource is identified by the others, e.g. ?v=<id>).
+$SensitiveParamRx = '(?i)^(?:ip|expires?|sig|signature|token|access_token|policy|key-pair-id|hdnea|x-amz-.+|auth|authorization|api_?key)$'
 $SensitiveKeys = @('cookies', 'http_headers', '__x_forwarded_for_ip')   # removed from EVERY object of the JSON (also inside the formats)
 $EmailRx           = '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
-# Cases whose uploader is a private person: uploader and channel fields are replaced by placeholders.
+# Cases whose uploader is a private person: every uploader/channel/creator/artist field and the titles are replaced
+# by placeholders.
 $PersonalUploaders = @('yt_basic', 'yt_4k_hdr', 'yt_8k', 'wikimedia_video', 'archive_org')
+$PersonalNameKeys  = @('uploader', 'channel', 'creator', 'creators', 'artist', 'artists', 'album_artist', 'album_artists',
+                       'composer', 'composers', 'performer', 'author', 'authors', 'owner', 'playlist_uploader', 'playlist_channel')
+$PersonalIdKeys    = @('uploader_id', 'channel_id', 'playlist_uploader_id', 'playlist_channel_id')
+$PersonalUrlKeys   = @('uploader_url', 'channel_url', 'playlist_uploader_url', 'playlist_channel_url')
+$PersonalTitleKeys = @('title', 'fulltitle', 'alt_title')
 
 # Cases: file name (without .json), URL, mode. Source and license are documented in tests/fixtures/README.md.
 $Cases = @(
@@ -145,6 +163,17 @@ function Set-Redacted([Newtonsoft.Json.Linq.JObject]$Obj, [string]$Key) {
     }
 }
 
+function Set-Placeholder([Newtonsoft.Json.Linq.JObject]$Obj, [string]$Key, [string]$Value) {
+    # Replaces a string (or each string of an array) with the placeholder; null and other types are left alone.
+    $cur = $Obj[$Key]
+    if ($cur -is [Newtonsoft.Json.Linq.JArray]) {
+        $Obj[$Key] = [Newtonsoft.Json.Linq.JArray]::new([Newtonsoft.Json.Linq.JValue]::new($Value))
+    }
+    elseif ($cur -is [Newtonsoft.Json.Linq.JValue] -and $cur.Type -eq [Newtonsoft.Json.Linq.JTokenType]::String) {
+        $Obj[$Key] = [Newtonsoft.Json.Linq.JValue]::new($Value)
+    }
+}
+
 function Remove-Keys([Newtonsoft.Json.Linq.JObject]$Obj, [string[]]$Keys) {
     foreach ($k in $Keys) { [void]$Obj.Remove($k) }
 }
@@ -192,10 +221,10 @@ function Clear-InfoDict([Newtonsoft.Json.Linq.JObject]$Info, [bool]$IsEntry) {
     Remove-Keys $Info @('comments')
     if ($Info['description'] -is [Newtonsoft.Json.Linq.JValue]) { $Info['description'] = [Newtonsoft.Json.Linq.JValue]::new('Sample description.') }
     if ($script:AnonymizeUploader) {
-        foreach ($k in 'uploader', 'channel', 'creator') { if ($null -ne $Info[$k]) { $Info[$k] = [Newtonsoft.Json.Linq.JValue]::new('Sample Channel') } }
-        if ($null -ne $Info['uploader_id']) { $Info['uploader_id'] = [Newtonsoft.Json.Linq.JValue]::new('@samplechannel') }
-        if ($null -ne $Info['channel_id']) { $Info['channel_id'] = [Newtonsoft.Json.Linq.JValue]::new('UC0000000000000000000000') }
-        foreach ($k in 'uploader_url', 'channel_url') { if ($null -ne $Info[$k]) { $Info[$k] = [Newtonsoft.Json.Linq.JValue]::new('https://media.example/samplechannel') } }
+        foreach ($k in $PersonalNameKeys) { Set-Placeholder $Info $k 'Sample Channel' }
+        foreach ($k in $PersonalIdKeys)   { Set-Placeholder $Info $k $(if ($k -like '*channel*') { 'UC0000000000000000000000' } else { '@samplechannel' }) }
+        foreach ($k in $PersonalUrlKeys)  { Set-Placeholder $Info $k 'https://media.example/samplechannel' }
+        foreach ($k in $PersonalTitleKeys) { Set-Placeholder $Info $k 'Sample video' }
         Remove-Keys $Info @('location')
         # Tags often repeat the uploader's name.
         if ($Info['tags'] -is [Newtonsoft.Json.Linq.JArray]) { $Info['tags'] = [Newtonsoft.Json.Linq.JArray]::new() }
@@ -225,6 +254,32 @@ function Protect-Emails([Newtonsoft.Json.Linq.JToken]$Token) {
         return
     }
     foreach ($child in @($Token.Children())) { Protect-Emails $child }
+}
+
+function Clear-UrlQuery([string]$Url) {
+    # i.ytimg.com thumbnails: the whole query (?sqp=..., &rs=...) is opaque and dropped.
+    # Any other http(s) URL: only the parameters matching $SensitiveParamRx are dropped.
+    if ($Url -notmatch '^https?://' -or $Url.IndexOf('?') -lt 0) { return $Url }
+    $hash = $Url.IndexOf('#')
+    $frag = if ($hash -ge 0) { $Url.Substring($hash) } else { '' }
+    $noFrag = if ($hash -ge 0) { $Url.Substring(0, $hash) } else { $Url }
+    $q = $noFrag.IndexOf('?')
+    $base = $noFrag.Substring(0, $q)
+    if ($base -match '^https?://[^/]*\.ytimg\.com(/|$)') { return $base + $frag }
+    $kept = @($noFrag.Substring($q + 1) -split '&' | Where-Object { $_ -and (($_ -split '=', 2)[0] -notmatch $SensitiveParamRx) })
+    if ($kept.Count -eq 0) { return $base + $frag }
+    return $base + '?' + ($kept -join '&') + $frag
+}
+
+function Protect-Urls([Newtonsoft.Json.Linq.JToken]$Token) {
+    # Applies Clear-UrlQuery to every string value (original_url, webpage_url, thumbnails, ...).
+    if ($Token -is [Newtonsoft.Json.Linq.JValue]) {
+        if ($Token.Type -eq [Newtonsoft.Json.Linq.JTokenType]::String) {
+            $Token.Value = Clear-UrlQuery ([string]$Token.Value)
+        }
+        return
+    }
+    foreach ($child in @($Token.Children())) { Protect-Urls $child }
 }
 
 function Limit-AutomaticCaptions([Newtonsoft.Json.Linq.JObject]$Info) {
@@ -290,6 +345,7 @@ foreach ($case in $selected) {
         if ($info -isnot [Newtonsoft.Json.Linq.JObject]) { throw 'unexpected output (not a JSON object)' }
         $script:AnonymizeUploader = $name -in $PersonalUploaders
         Clear-InfoDict $info $false
+        Protect-Urls $info
         Protect-Emails $info
         Remove-SensitiveKeys $info
 
@@ -309,8 +365,8 @@ foreach ($case in $selected) {
 
         # Validate the serialized text before it replaces the fixture, so a rejected capture never lands on disk.
         $text | ConvertFrom-Json -Depth 64 | Out-Null
-        if ($text -match 'ip=|expire=|sig=|signature=') {
-            throw 'the serialized fixture still contains ip=/expire=/sig=/signature='
+        if ($text -match $SigningParamRx) {
+            throw 'the serialized fixture still contains a signing parameter'
         }
         [IO.File]::WriteAllText($dest, $text, [Text.UTF8Encoding]::new($false))
 
