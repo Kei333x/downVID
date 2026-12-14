@@ -1,0 +1,23 @@
+[package]
+name = "dv-queue"
+description = "Download scheduler: concurrency, pause/resume, retry."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dv-core.workspace = true
+dv-extractor.workspace = true
+dv-media.workspace = true
+dv-sidecar.workspace = true
+dv-store.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+# Internal logs (the app collects them with `tauri-plugin-log`).
+log = "0.4"
+
+[lints]
+workspace = true

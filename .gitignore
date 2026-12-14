@@ -1,0 +1,12 @@
+node_modules/
+dist/
+target/
+src-tauri/target/
+src-tauri/gen/
+src-tauri/binaries/*.exe
+src-tauri/binaries/ffmpeg/
+*.log
+.DS_Store
+.env
+.vscode/*
+!.vscode/extensions.json

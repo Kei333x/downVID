@@ -1,0 +1,182 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: format_choices(& info)
+---
+{
+  "video": [
+    {
+      "label": "2160p60",
+      "height": 2160,
+      "fps": 60.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "401",
+      "audioFormatId": "140",
+      "estimatedSize": 722716776
+    },
+    {
+      "label": "1440p60",
+      "height": 1440,
+      "fps": 60.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "400",
+      "audioFormatId": "140",
+      "estimatedSize": 322825809
+    },
+    {
+      "label": "1080p60",
+      "height": 1080,
+      "fps": 60.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "399",
+      "audioFormatId": "140",
+      "estimatedSize": 134658372
+    },
+    {
+      "label": "720p60",
+      "height": 720,
+      "fps": 60.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "398",
+      "audioFormatId": "140",
+      "estimatedSize": 81555323
+    },
+    {
+      "label": "720p",
+      "height": 720,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "vp9",
+      "videoFormatId": "247",
+      "audioFormatId": "140",
+      "estimatedSize": 66546958
+    },
+    {
+      "label": "480p",
+      "height": 480,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "397",
+      "audioFormatId": "140",
+      "estimatedSize": 36270070
+    },
+    {
+      "label": "360p",
+      "height": 360,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "396",
+      "audioFormatId": "140",
+      "estimatedSize": 25570304
+    },
+    {
+      "label": "240p",
+      "height": 240,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "395",
+      "audioFormatId": "140",
+      "estimatedSize": 17848283
+    },
+    {
+      "label": "144p",
+      "height": 144,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "394",
+      "audioFormatId": "140",
+      "estimatedSize": 14911229
+    },
+    {
+      "label": "144p",
+      "height": 144,
+      "fps": 15.0,
+      "dynamicRange": "sdr",
+      "codec": "vp9",
+      "videoFormatId": "602",
+      "audioFormatId": "140",
+      "estimatedSize": 17672103
+    }
+  ],
+  "audio": [
+    {
+      "label": "AAC 388 kbit/s 5.1",
+      "codec": "aac",
+      "abr": 387.853,
+      "formatId": "258",
+      "language": null,
+      "estimatedSize": 30767611
+    },
+    {
+      "label": "AC-3 384 kbit/s 5.1",
+      "codec": "other",
+      "abr": 384.105,
+      "formatId": "380",
+      "language": null,
+      "estimatedSize": 30468809
+    },
+    {
+      "label": "E-AC-3 384 kbit/s 5.1",
+      "codec": "other",
+      "abr": 384.105,
+      "formatId": "328",
+      "language": null,
+      "estimatedSize": 30468811
+    },
+    {
+      "label": "AAC 195 kbit/s 5.1",
+      "codec": "aac",
+      "abr": 195.103,
+      "formatId": "256",
+      "language": null,
+      "estimatedSize": 15479228
+    },
+    {
+      "label": "AAC 129 kbit/s",
+      "codec": "aac",
+      "abr": 129.481,
+      "formatId": "140",
+      "language": null,
+      "estimatedSize": 10271496
+    },
+    {
+      "label": "Opus 129 kbit/s",
+      "codec": "opus",
+      "abr": 128.612,
+      "formatId": "251",
+      "language": null,
+      "estimatedSize": 10202210
+    },
+    {
+      "label": "Opus 65 kbit/s",
+      "codec": "opus",
+      "abr": 65.377,
+      "formatId": "250",
+      "language": null,
+      "estimatedSize": 5186043
+    },
+    {
+      "label": "Opus 50 kbit/s",
+      "codec": "opus",
+      "abr": 49.561,
+      "formatId": "249",
+      "language": null,
+      "estimatedSize": 3931453
+    },
+    {
+      "label": "AAC 49 kbit/s",
+      "codec": "aac",
+      "abr": 48.792,
+      "formatId": "139",
+      "language": null,
+      "estimatedSize": 3871021
+    }
+  ]
+}

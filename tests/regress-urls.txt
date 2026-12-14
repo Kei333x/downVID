@@ -1,0 +1,30 @@
+# Regression runs on real URLs: <type> <request> <url> # note / licence
+# type: video | audio | playlist (first 3 items). request: see tests/regress/README.md.
+# Only short, public, DRM-free content that is in the public domain, openly licensed, or published as test material.
+
+# --- YouTube: US government works (NASA, public domain), Shorts, 60 fps
+video best-mp4     https://www.youtube.com/shorts/l6PAhdKxa2c # NASA Short (vertical), US public domain
+video 720-mkv      https://www.youtube.com/watch?v=FkgVB19I6xw # NASA, 46 s, US public domain
+video 1080-mp4     https://www.youtube.com/watch?v=ErAqN6gXqZQ # NASA, 62 s, US public domain
+video 360-mp4      https://www.youtube.com/watch?v=29ixFQIGZaY # NASA, 45 s, US public domain
+video 720-webm     https://www.youtube.com/watch?v=IwZVXmQdX1E # NASA, 67 s, US public domain
+video subs-en-mkv  https://www.youtube.com/watch?v=eRsGyueVLvQ # Sintel, Blender Foundation, CC BY, embedded English subtitles
+video 720p60-mkv   https://www.youtube.com/watch?v=aqz-KE-bpKQ # Big Buck Bunny 60 fps, Blender Foundation, CC BY (10 min, 720p only)
+audio m4a          https://www.youtube.com/watch?v=aqz-KE-bpKQ # same, audio only
+audio mp3          https://www.youtube.com/watch?v=aqz-KE-bpKQ # same, MP3 conversion
+audio wav          https://www.youtube.com/watch?v=FkgVB19I6xw # NASA, WAV conversion
+# --- Internet Archive
+video 360-mp4      https://archive.org/details/Popeye_forPresident # public domain, 6 min; only 240p mp4 and ogv: checks that MP4 excludes ogv
+audio mp3          https://archive.org/details/BigBuckBunny_124 # Big Buck Bunny, CC BY 3.0, audio only
+# --- Wikimedia Commons
+video 360-webm     https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm # CC BY 3.0, 10 min at 360p
+audio opus         https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm # same, audio only in Opus
+# --- Bandcamp (the 10-second test song published by the youtube-dl project)
+audio mp3          https://youtube-dl.bandcamp.com/track/youtube-dl-test-song # yt-dlp test song
+audio m4a          https://youtube-dl.bandcamp.com/track/youtube-dl-test-song # same
+# --- PeerTube
+video 360-mp4      https://framatube.org/w/9c9de5e8-0a1e-484a-b099-e80766180a6d # "What is PeerTube?", CC BY-SA, 113 s
+video 720-mkv      https://framatube.org/w/9c9de5e8-0a1e-484a-b099-e80766180a6d # same
+audio m4a          https://framatube.org/w/9c9de5e8-0a1e-484a-b099-e80766180a6d # same
+# --- Playlists and channels (first 3 items)
+playlist 360-mp4   https://www.youtube.com/@blenderstudio/shorts # Blender Studio channel, Shorts tab (videos of a few seconds)

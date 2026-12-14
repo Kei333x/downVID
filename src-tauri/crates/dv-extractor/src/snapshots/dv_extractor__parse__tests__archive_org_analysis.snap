@@ -1,0 +1,80 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: info
+---
+{
+  "id": "BigBuckBunny_124",
+  "extractor": "archive.org",
+  "webpageUrl": "https://archive.org/details/BigBuckBunny_124",
+  "title": "Big Buck Bunny",
+  "uploader": "Sample Channel",
+  "channelUrl": null,
+  "durationS": 596.46,
+  "thumbnail": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000585.jpg",
+  "uploadDate": "20110701",
+  "isLive": false,
+  "formats": [
+    {
+      "formatId": "0",
+      "ext": "ogv",
+      "vcodec": "unknown",
+      "acodec": "unknown",
+      "width": 533,
+      "height": 300,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": null,
+      "vbr": null,
+      "abr": null,
+      "filesize": 46935223,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "derivative",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "1",
+      "ext": "mp4",
+      "vcodec": "unknown",
+      "acodec": "unknown",
+      "width": 640,
+      "height": 360,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": null,
+      "vbr": null,
+      "abr": null,
+      "filesize": 61878609,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "derivative",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "2",
+      "ext": "avi",
+      "vcodec": "unknown",
+      "acodec": "unknown",
+      "width": 1280,
+      "height": 720,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": null,
+      "vbr": null,
+      "abr": null,
+      "filesize": 332243668,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "derivative",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    }
+  ],
+  "subtitles": [],
+  "hasChapters": false
+}

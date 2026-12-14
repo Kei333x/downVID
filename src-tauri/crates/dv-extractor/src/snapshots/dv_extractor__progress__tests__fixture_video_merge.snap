@@ -1,0 +1,23 @@
+---
+source: crates/dv-extractor/src/progress.rs
+expression: "text.join(\"\\n\")"
+---
+Download progress=0.002 done=Some(1024) total=Some(223779) speed=Some(856083.0) eta=Some(0)
+Download progress=0.007 done=Some(3072) total=Some(223779) speed=Some(1283740.0) eta=Some(0)
+Download progress=0.016 done=Some(7168) total=Some(223779) speed=Some(2252043.0) eta=Some(0)
+Download progress=0.034 done=Some(15360) total=Some(223779) speed=Some(3948548.0) eta=Some(0)
+Download progress=0.071 done=Some(31744) total=Some(223779) speed=Some(7113912.0) eta=Some(0)
+Download progress=0.144 done=Some(64512) total=Some(223779) speed=Some(2621293.0) eta=Some(0)
+Download progress=0.291 done=Some(130048) total=Some(223779) speed=Some(3537773.0) eta=Some(0)
+Download progress=0.500 done=Some(223779) total=Some(223779) speed=Some(4006100.0) eta=Some(0)
+Download progress=0.500 done=Some(223779) total=Some(223779) speed=Some(1514863.0) eta=None
+Download progress=0.502 done=Some(224803) total=Some(475961) speed=Some(352249.0) eta=Some(0)
+Download progress=0.506 done=Some(226851) total=Some(475961) speed=Some(791553.0) eta=Some(0)
+Download progress=0.514 done=Some(230947) total=Some(475961) speed=Some(1625211.0) eta=Some(0)
+Download progress=0.530 done=Some(239139) total=Some(475961) speed=Some(3129226.0) eta=Some(0)
+Download progress=0.563 done=Some(255523) total=Some(475961) speed=Some(5882217.0) eta=Some(0)
+Download progress=0.628 done=Some(288291) total=Some(475961) speed=Some(9582227.0) eta=Some(0)
+Download progress=0.758 done=Some(353827) total=Some(475961) speed=Some(17326118.0) eta=Some(0)
+Download progress=1.000 done=Some(475961) total=Some(475961) speed=Some(10034513.0) eta=Some(0)
+Download progress=1.000 done=Some(475961) total=Some(475961) speed=Some(2048463.0) eta=None
+Postprocess progress=1.000 done=Some(475961) total=Some(475961) speed=None eta=None

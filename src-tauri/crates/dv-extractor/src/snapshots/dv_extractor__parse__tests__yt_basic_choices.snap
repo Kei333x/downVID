@@ -1,0 +1,70 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: format_choices(& info)
+---
+{
+  "video": [
+    {
+      "label": "240p",
+      "height": 240,
+      "fps": 15.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "395",
+      "audioFormatId": "140",
+      "estimatedSize": 533067
+    },
+    {
+      "label": "144p",
+      "height": 144,
+      "fps": 15.0,
+      "dynamicRange": "sdr",
+      "codec": "vp9",
+      "videoFormatId": "278",
+      "audioFormatId": "140",
+      "estimatedSize": 494580
+    }
+  ],
+  "audio": [
+    {
+      "label": "AAC 130 kbit/s",
+      "codec": "aac",
+      "abr": 129.796,
+      "formatId": "140",
+      "language": null,
+      "estimatedSize": 309288
+    },
+    {
+      "label": "Opus 106 kbit/s",
+      "codec": "opus",
+      "abr": 106.064,
+      "formatId": "251",
+      "language": null,
+      "estimatedSize": 252182
+    },
+    {
+      "label": "Opus 60 kbit/s",
+      "codec": "opus",
+      "abr": 60.478,
+      "formatId": "250",
+      "language": null,
+      "estimatedSize": 143795
+    },
+    {
+      "label": "AAC 49 kbit/s",
+      "codec": "aac",
+      "abr": 49.14,
+      "formatId": "139",
+      "language": null,
+      "estimatedSize": 117526
+    },
+    {
+      "label": "Opus 47 kbit/s",
+      "codec": "opus",
+      "abr": 47.356,
+      "formatId": "249",
+      "language": null,
+      "estimatedSize": 112596
+    }
+  ]
+}

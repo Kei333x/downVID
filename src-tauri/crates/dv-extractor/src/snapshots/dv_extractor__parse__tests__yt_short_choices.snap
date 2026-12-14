@@ -1,0 +1,114 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: format_choices(& info)
+---
+{
+  "video": [
+    {
+      "label": "1920p",
+      "height": 1920,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "399",
+      "audioFormatId": "140",
+      "estimatedSize": 23804663
+    },
+    {
+      "label": "1280p",
+      "height": 1280,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "398",
+      "audioFormatId": "140",
+      "estimatedSize": 16362937
+    },
+    {
+      "label": "1080p",
+      "height": 1080,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "788",
+      "audioFormatId": "140",
+      "estimatedSize": 12365428
+    },
+    {
+      "label": "854p",
+      "height": 854,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "135",
+      "audioFormatId": "140",
+      "estimatedSize": 8166222
+    },
+    {
+      "label": "640p",
+      "height": 640,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "396",
+      "audioFormatId": "140",
+      "estimatedSize": 5243515
+    },
+    {
+      "label": "426p",
+      "height": 426,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "av1",
+      "videoFormatId": "395",
+      "audioFormatId": "140",
+      "estimatedSize": 2505671
+    },
+    {
+      "label": "256p",
+      "height": 256,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "160",
+      "audioFormatId": "140",
+      "estimatedSize": 2162925
+    },
+    {
+      "label": "256p",
+      "height": 256,
+      "fps": 15.0,
+      "dynamicRange": "sdr",
+      "codec": "vp9",
+      "videoFormatId": "602",
+      "audioFormatId": "140",
+      "estimatedSize": 2315075
+    }
+  ],
+  "audio": [
+    {
+      "label": "AAC 130 kbit/s",
+      "codec": "aac",
+      "abr": 129.541,
+      "formatId": "140",
+      "language": null,
+      "estimatedSize": 1426143
+    },
+    {
+      "label": "AAC 49 kbit/s",
+      "codec": "aac",
+      "abr": 48.853,
+      "formatId": "139",
+      "language": null,
+      "estimatedSize": 538257
+    },
+    {
+      "label": "Opus 4 kbit/s",
+      "codec": "opus",
+      "abr": 3.645,
+      "formatId": "249",
+      "language": null,
+      "estimatedSize": 40118
+    }
+  ]
+}

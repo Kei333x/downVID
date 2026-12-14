@@ -1,0 +1,39 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: format_choices(& info)
+---
+{
+  "video": [
+    {
+      "label": "720p",
+      "height": 720,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "codec": "other",
+      "videoFormatId": "2",
+      "audioFormatId": null,
+      "estimatedSize": 332243668
+    },
+    {
+      "label": "360p",
+      "height": 360,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "codec": "other",
+      "videoFormatId": "1",
+      "audioFormatId": null,
+      "estimatedSize": 61878609
+    },
+    {
+      "label": "300p",
+      "height": 300,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "codec": "other",
+      "videoFormatId": "0",
+      "audioFormatId": null,
+      "estimatedSize": 46935223
+    }
+  ],
+  "audio": []
+}

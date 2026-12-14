@@ -1,0 +1,49 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: format_choices(& info)
+---
+{
+  "video": [
+    {
+      "label": "1080p",
+      "height": 1080,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "hls-1080",
+      "audioFormatId": null,
+      "estimatedSize": 145429900
+    },
+    {
+      "label": "720p",
+      "height": 720,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "hls-720",
+      "audioFormatId": null,
+      "estimatedSize": 50239420
+    },
+    {
+      "label": "480p",
+      "height": 480,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "hls-480",
+      "audioFormatId": null,
+      "estimatedSize": 19548045
+    },
+    {
+      "label": "288p",
+      "height": 288,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "hls-380",
+      "audioFormatId": null,
+      "estimatedSize": 10765590
+    }
+  ],
+  "audio": []
+}

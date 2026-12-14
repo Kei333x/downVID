@@ -1,0 +1,256 @@
+{
+ "title": "Big Buck Bunny",
+ "description": "Sample description.",
+ "uploader": "Sample Channel",
+ "license": "http://creativecommons.org/licenses/by/3.0/",
+ "timestamp": 1309554623,
+ "id": "BigBuckBunny_124",
+ "webpage_url": "https://archive.org/details/BigBuckBunny_124",
+ "formats": [
+  {
+   "url": "https://redacted.invalid/",
+   "format": "Ogg Video",
+   "width": 533,
+   "height": 300,
+   "filesize": 46935223,
+   "protocol": "https",
+   "source_preference": -1,
+   "format_note": "derivative",
+   "ext": "ogv",
+   "video_ext": "ogv",
+   "audio_ext": "none",
+   "vbr": null,
+   "abr": null,
+   "tbr": null,
+   "resolution": "533x300",
+   "dynamic_range": "SDR",
+   "aspect_ratio": 1.78,
+   "format_id": "0"
+  },
+  {
+   "url": "https://redacted.invalid/",
+   "format": "h.264",
+   "width": 640,
+   "height": 360,
+   "filesize": 61878609,
+   "protocol": "https",
+   "source_preference": -1,
+   "format_note": "derivative",
+   "ext": "mp4",
+   "video_ext": "mp4",
+   "audio_ext": "none",
+   "vbr": null,
+   "abr": null,
+   "tbr": null,
+   "resolution": "640x360",
+   "dynamic_range": "SDR",
+   "aspect_ratio": 1.78,
+   "format_id": "1"
+  },
+  {
+   "url": "https://redacted.invalid/",
+   "format": "Cinepack",
+   "width": 1280,
+   "height": 720,
+   "filesize": 332243668,
+   "protocol": "https",
+   "source_preference": -1,
+   "format_note": "derivative",
+   "ext": "avi",
+   "video_ext": "avi",
+   "audio_ext": "none",
+   "vbr": null,
+   "abr": null,
+   "tbr": null,
+   "resolution": "1280x720",
+   "dynamic_range": "SDR",
+   "aspect_ratio": 1.78,
+   "format_id": "2"
+  }
+ ],
+ "thumbnails": [
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000001.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000001.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 10377
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000045.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000045.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 7069
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000075.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000075.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 7407
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000105.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000105.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 5400
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000135.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000135.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 9202
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000165.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000165.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 9375
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000195.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000195.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 5888
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000225.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000225.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 8934
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000255.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000255.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 9213
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000285.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000285.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 5485
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000315.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000315.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 4517
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000345.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000345.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 8525
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000375.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000375.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 5249
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000405.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000405.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 8635
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000435.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000435.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 4595
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000465.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000465.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 6398
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000495.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000495.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 2907
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000525.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000525.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 4489
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000555.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000555.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 6154
+  },
+  {
+   "id": "BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000585.jpg",
+   "url": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000585.jpg",
+   "width": null,
+   "height": null,
+   "filesize": 3795
+  }
+ ],
+ "track": "big buck bunny 720p surround",
+ "subtitles": {},
+ "display_id": "Content/big_buck_bunny_720p_surround.avi",
+ "duration": 596.46,
+ "original_url": "https://archive.org/details/BigBuckBunny_124",
+ "webpage_url_basename": "BigBuckBunny_124",
+ "webpage_url_domain": "archive.org",
+ "extractor": "archive.org",
+ "extractor_key": "ArchiveOrg",
+ "playlist": null,
+ "playlist_index": null,
+ "thumbnail": "https://archive.org/download/BigBuckBunny_124/BigBuckBunny_124.thumbs/Content/big_buck_bunny_720p_surround_000585.jpg",
+ "fulltitle": "Big Buck Bunny",
+ "duration_string": "9:56",
+ "upload_date": "20110701",
+ "release_year": null,
+ "_has_drm": null,
+ "epoch": 1793117950,
+ "url": "https://redacted.invalid/",
+ "format": "Cinepack",
+ "width": 1280,
+ "height": 720,
+ "filesize": 332243668,
+ "protocol": "https",
+ "source_preference": -1,
+ "format_note": "derivative",
+ "ext": "avi",
+ "video_ext": "avi",
+ "audio_ext": "none",
+ "vbr": null,
+ "abr": null,
+ "tbr": null,
+ "resolution": "1280x720",
+ "dynamic_range": "SDR",
+ "aspect_ratio": 1.78,
+ "format_id": "2",
+ "_type": "video",
+ "_version": {
+  "version": "2026.10.26",
+  "current_git_head": null,
+  "release_git_head": "c91f8de0bfb3577894abad716eaaa01659e6bd14",
+  "repository": "yt-dlp/yt-dlp"
+ }
+}

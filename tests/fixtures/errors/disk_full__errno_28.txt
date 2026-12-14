@@ -1,0 +1,3 @@
+# source: yt-dlp source yt_dlp/downloader/http.py ("unable to write data") + OSError ENOSPC from Python
+[download]   0.0% of   12.34MiB at    1.23MiB/s ETA 00:09
+ERROR: unable to write data: [Errno 28] No space left on device

@@ -1,0 +1,3585 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: info
+---
+{
+  "id": "eRsGyueVLvQ",
+  "extractor": "youtube",
+  "webpageUrl": "https://www.youtube.com/watch?v=eRsGyueVLvQ",
+  "title": "Sintel - Open Movie by Blender Foundation",
+  "uploader": "Blender",
+  "channelUrl": "https://www.youtube.com/channel/UCSMOQeBJ2RAnuFungnQOxLg",
+  "durationS": 888.0,
+  "thumbnail": "https://i.ytimg.com/vi/eRsGyueVLvQ/hqdefault.jpg",
+  "uploadDate": "20100930",
+  "isLive": false,
+  "formats": [
+    {
+      "formatId": "233",
+      "ext": "mp4",
+      "vcodec": null,
+      "acodec": null,
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": null,
+      "vbr": 0.0,
+      "abr": null,
+      "filesize": 0,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": "Default, low",
+      "language": "en",
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "234",
+      "ext": "mp4",
+      "vcodec": null,
+      "acodec": null,
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": null,
+      "vbr": 0.0,
+      "abr": null,
+      "filesize": 0,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": "Default, high",
+      "language": "en",
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "139-drc",
+      "ext": "m4a",
+      "vcodec": null,
+      "acodec": "mp4a.40.5",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 48.789,
+      "vbr": 0.0,
+      "abr": 48.789,
+      "filesize": 5416641,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "low, DRC",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "250-drc",
+      "ext": "webm",
+      "vcodec": null,
+      "acodec": "opus",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 66.266,
+      "vbr": 0.0,
+      "abr": 66.266,
+      "filesize": 7356102,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "low, DRC",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "139",
+      "ext": "m4a",
+      "vcodec": null,
+      "acodec": "mp4a.40.5",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 48.79,
+      "vbr": 0.0,
+      "abr": 48.79,
+      "filesize": 5416691,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "low",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "250",
+      "ext": "webm",
+      "vcodec": null,
+      "acodec": "opus",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 65.664,
+      "vbr": 0.0,
+      "abr": 65.664,
+      "filesize": 7289284,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "low",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "140-drc",
+      "ext": "m4a",
+      "vcodec": null,
+      "acodec": "mp4a.40.2",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 129.478,
+      "vbr": 0.0,
+      "abr": 129.478,
+      "filesize": 14373564,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "medium, DRC",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "251-drc",
+      "ext": "webm",
+      "vcodec": null,
+      "acodec": "opus",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 130.837,
+      "vbr": 0.0,
+      "abr": 130.837,
+      "filesize": 14524004,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "medium, DRC",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "140",
+      "ext": "m4a",
+      "vcodec": null,
+      "acodec": "mp4a.40.2",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 129.478,
+      "vbr": 0.0,
+      "abr": 129.478,
+      "filesize": 14373564,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "medium",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "251",
+      "ext": "webm",
+      "vcodec": null,
+      "acodec": "opus",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 129.725,
+      "vbr": 0.0,
+      "abr": 129.725,
+      "filesize": 14400537,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "medium",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "269",
+      "ext": "mp4",
+      "vcodec": "avc1.4D400C",
+      "acodec": null,
+      "width": 256,
+      "height": 128,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 142.209,
+      "vbr": 142.209,
+      "abr": 0.0,
+      "filesize": 15785199,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "160",
+      "ext": "mp4",
+      "vcodec": "avc1.4D400C",
+      "acodec": null,
+      "width": 256,
+      "height": 128,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 43.832,
+      "vbr": 43.832,
+      "abr": 0.0,
+      "filesize": 4865643,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "144p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "603",
+      "ext": "mp4",
+      "vcodec": "vp09.00.11.08",
+      "acodec": null,
+      "width": 256,
+      "height": 128,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 167.395,
+      "vbr": 167.395,
+      "abr": 0.0,
+      "filesize": 18580845,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "278",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": null,
+      "width": 256,
+      "height": 128,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 62.76,
+      "vbr": 62.76,
+      "abr": 0.0,
+      "filesize": 6966751,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "144p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "394",
+      "ext": "mp4",
+      "vcodec": "av01.0.00M.08",
+      "acodec": null,
+      "width": 256,
+      "height": 128,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 48.081,
+      "vbr": 48.081,
+      "abr": 0.0,
+      "filesize": 5337339,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "144p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "229",
+      "ext": "mp4",
+      "vcodec": "avc1.4D400D",
+      "acodec": null,
+      "width": 426,
+      "height": 182,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 249.566,
+      "vbr": 249.566,
+      "abr": 0.0,
+      "filesize": 27701826,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "133",
+      "ext": "mp4",
+      "vcodec": "avc1.4D400D",
+      "acodec": null,
+      "width": 426,
+      "height": 182,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 95.318,
+      "vbr": 95.318,
+      "abr": 0.0,
+      "filesize": 10580828,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "240p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "604",
+      "ext": "mp4",
+      "vcodec": "vp09.00.20.08",
+      "acodec": null,
+      "width": 426,
+      "height": 182,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 306.598,
+      "vbr": 306.598,
+      "abr": 0.0,
+      "filesize": 34032378,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "242",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": null,
+      "width": 426,
+      "height": 182,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 100.999,
+      "vbr": 100.999,
+      "abr": 0.0,
+      "filesize": 11211433,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "240p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "395",
+      "ext": "mp4",
+      "vcodec": "av01.0.00M.08",
+      "acodec": null,
+      "width": 426,
+      "height": 182,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 75.678,
+      "vbr": 75.678,
+      "abr": 0.0,
+      "filesize": 8400662,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "240p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "167",
+      "ext": "webm",
+      "vcodec": "vp8",
+      "acodec": null,
+      "width": 640,
+      "height": 272,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 436.199,
+      "vbr": 436.199,
+      "abr": 0.0,
+      "filesize": 48418172,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "360p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "230",
+      "ext": "mp4",
+      "vcodec": "avc1.4D4015",
+      "acodec": null,
+      "width": 640,
+      "height": 272,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 640.596,
+      "vbr": 640.596,
+      "abr": 0.0,
+      "filesize": 71106156,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "134",
+      "ext": "mp4",
+      "vcodec": "avc1.4D4015",
+      "acodec": null,
+      "width": 640,
+      "height": 272,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 174.414,
+      "vbr": 174.414,
+      "abr": 0.0,
+      "filesize": 19360856,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "360p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "18",
+      "ext": "mp4",
+      "vcodec": "avc1.42001E",
+      "acodec": "mp4a.40.2",
+      "width": 640,
+      "height": 272,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 303.439,
+      "vbr": null,
+      "abr": null,
+      "filesize": 33685256,
+      "filesizeIsEstimate": true,
+      "protocol": "https",
+      "formatNote": "360p",
+      "language": "en",
+      "audioChannels": 2,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "605",
+      "ext": "mp4",
+      "vcodec": "vp09.00.21.08",
+      "acodec": null,
+      "width": 640,
+      "height": 272,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 727.82,
+      "vbr": 727.82,
+      "abr": 0.0,
+      "filesize": 80788020,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "243",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": null,
+      "width": 640,
+      "height": 272,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 210.108,
+      "vbr": 210.108,
+      "abr": 0.0,
+      "filesize": 23323168,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "360p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "396",
+      "ext": "mp4",
+      "vcodec": "av01.0.01M.08",
+      "acodec": null,
+      "width": 640,
+      "height": 272,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 130.243,
+      "vbr": 130.243,
+      "abr": 0.0,
+      "filesize": 14457663,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "360p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "168",
+      "ext": "webm",
+      "vcodec": "vp8",
+      "acodec": null,
+      "width": 854,
+      "height": 364,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 732.716,
+      "vbr": 732.716,
+      "abr": 0.0,
+      "filesize": 81331509,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "480p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "231",
+      "ext": "mp4",
+      "vcodec": "avc1.4D401E",
+      "acodec": null,
+      "width": 854,
+      "height": 364,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 1038.992,
+      "vbr": 1038.992,
+      "abr": 0.0,
+      "filesize": 115328112,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "135",
+      "ext": "mp4",
+      "vcodec": "avc1.4D401E",
+      "acodec": null,
+      "width": 854,
+      "height": 364,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 311.364,
+      "vbr": 311.364,
+      "abr": 0.0,
+      "filesize": 34563025,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "480p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "606",
+      "ext": "mp4",
+      "vcodec": "vp09.00.30.08",
+      "acodec": null,
+      "width": 854,
+      "height": 364,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 1103.628,
+      "vbr": 1103.628,
+      "abr": 0.0,
+      "filesize": 122502708,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "244",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": null,
+      "width": 854,
+      "height": 364,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 324.196,
+      "vbr": 324.196,
+      "abr": 0.0,
+      "filesize": 35987497,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "480p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "397",
+      "ext": "mp4",
+      "vcodec": "av01.0.04M.08",
+      "acodec": null,
+      "width": 854,
+      "height": 364,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 225.618,
+      "vbr": 225.618,
+      "abr": 0.0,
+      "filesize": 25044851,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "480p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "169",
+      "ext": "webm",
+      "vcodec": "vp8",
+      "acodec": null,
+      "width": 1280,
+      "height": 546,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 1524.62,
+      "vbr": 1524.62,
+      "abr": 0.0,
+      "filesize": 169232900,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "720p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "232",
+      "ext": "mp4",
+      "vcodec": "avc1.4D401F",
+      "acodec": null,
+      "width": 1280,
+      "height": 546,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 1387.091,
+      "vbr": 1387.091,
+      "abr": 0.0,
+      "filesize": 153967101,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "136",
+      "ext": "mp4",
+      "vcodec": "avc1.4D401F",
+      "acodec": null,
+      "width": 1280,
+      "height": 546,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 531.348,
+      "vbr": 531.348,
+      "abr": 0.0,
+      "filesize": 58982452,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "720p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "609",
+      "ext": "mp4",
+      "vcodec": "vp09.00.31.08",
+      "acodec": null,
+      "width": 1280,
+      "height": 546,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 1934.753,
+      "vbr": 1934.753,
+      "abr": 0.0,
+      "filesize": 214757582,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "247",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": null,
+      "width": 1280,
+      "height": 546,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 587.312,
+      "vbr": 587.312,
+      "abr": 0.0,
+      "filesize": 65194674,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "720p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "398",
+      "ext": "mp4",
+      "vcodec": "av01.0.05M.08",
+      "acodec": null,
+      "width": 1280,
+      "height": 546,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 366.996,
+      "vbr": 366.996,
+      "abr": 0.0,
+      "filesize": 40738522,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "720p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "170",
+      "ext": "webm",
+      "vcodec": "vp8",
+      "acodec": null,
+      "width": 1920,
+      "height": 818,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 3308.112,
+      "vbr": 3308.112,
+      "abr": 0.0,
+      "filesize": 367200523,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "1080p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "270",
+      "ext": "mp4",
+      "vcodec": "avc1.640028",
+      "acodec": null,
+      "width": 1920,
+      "height": 818,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 3587.807,
+      "vbr": 3587.807,
+      "abr": 0.0,
+      "filesize": 398246577,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "137",
+      "ext": "mp4",
+      "vcodec": "avc1.640028",
+      "acodec": null,
+      "width": 1920,
+      "height": 818,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 1533.355,
+      "vbr": 1533.355,
+      "abr": 0.0,
+      "filesize": 170210373,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "1080p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "614",
+      "ext": "mp4",
+      "vcodec": "vp09.00.40.08",
+      "acodec": null,
+      "width": 1920,
+      "height": 818,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 3135.064,
+      "vbr": 3135.064,
+      "abr": 0.0,
+      "filesize": 347992104,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "248",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": null,
+      "width": 1920,
+      "height": 818,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 1031.436,
+      "vbr": 1031.436,
+      "abr": 0.0,
+      "filesize": 114494725,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "1080p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "399",
+      "ext": "mp4",
+      "vcodec": "av01.0.08M.08",
+      "acodec": null,
+      "width": 1920,
+      "height": 818,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 698.86,
+      "vbr": 698.86,
+      "abr": 0.0,
+      "filesize": 77577074,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "1080p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "620",
+      "ext": "mp4",
+      "vcodec": "vp09.00.50.08",
+      "acodec": null,
+      "width": 2048,
+      "height": 872,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 4643.766,
+      "vbr": 4643.766,
+      "abr": 0.0,
+      "filesize": 515458025,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "271",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": null,
+      "width": 2048,
+      "height": 872,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 2022.1,
+      "vbr": 2022.1,
+      "abr": 0.0,
+      "filesize": 224463491,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "1080p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    },
+    {
+      "formatId": "400",
+      "ext": "mp4",
+      "vcodec": "av01.0.08M.08",
+      "acodec": null,
+      "width": 2048,
+      "height": 872,
+      "fps": 24.0,
+      "dynamicRange": "sdr",
+      "tbr": 1569.182,
+      "vbr": 1569.182,
+      "abr": 0.0,
+      "filesize": 174187342,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": "1080p",
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": -1
+    }
+  ],
+  "subtitles": [
+    {
+      "lang": "ar",
+      "name": "Arabic",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "bn",
+      "name": "Bangla",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "da",
+      "name": "Danish",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "de-jwyiGF9oSqQ",
+      "name": "German - Deutsch",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "el",
+      "name": "Greek",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "es-3pK74FgVxOs",
+      "name": "Spanish - Español",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fi",
+      "name": "Finnish",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fr-4FRWk5BldbA",
+      "name": "French - Français",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "gl",
+      "name": "Galician",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "hu",
+      "name": "Hungarian",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "it-_0blXBczMBo",
+      "name": "Italian - Italiano",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "iw",
+      "name": "Hebrew",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ja",
+      "name": "Japanese",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ku",
+      "name": "Kurdish",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "nl-3qLcwtbWM-Y",
+      "name": "Dutch - Nederlands",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "no-ur-dpJjj1U0",
+      "name": "Norwegian - Bokmål",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "pa",
+      "name": "Punjabi",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "pl-0AM3iOYSpOA",
+      "name": "Polish - Polski",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "pt-EP72IGCJZ2Y",
+      "name": "Portuguese - Português",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ro",
+      "name": "Romanian",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ru",
+      "name": "Russian",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sk",
+      "name": "Slovak",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sq",
+      "name": "Albanian",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sv",
+      "name": "Swedish",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "tr",
+      "name": "Turkish",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "uk",
+      "name": "Ukrainian",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "vi",
+      "name": "Vietnamese",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "zh-Hans",
+      "name": "Chinese (Simplified)",
+      "automatic": false,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "aa",
+      "name": "Afar",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ab",
+      "name": "Abkhazian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "af",
+      "name": "Afrikaans",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ak",
+      "name": "Akan",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "am",
+      "name": "Amharic",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ar",
+      "name": "Arabic",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "as",
+      "name": "Assamese",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ay",
+      "name": "Aymara",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "az",
+      "name": "Azerbaijani",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ba",
+      "name": "Bashkir",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "be",
+      "name": "Belarusian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "bg",
+      "name": "Bulgarian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "bho",
+      "name": "Bhojpuri",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "bn",
+      "name": "Bangla",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "bo",
+      "name": "Tibetan",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "br",
+      "name": "Breton",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "bs",
+      "name": "Bosnian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ca",
+      "name": "Catalan",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ceb",
+      "name": "Cebuano",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "co",
+      "name": "Corsican",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "crs",
+      "name": "Seselwa Creole French",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "cs",
+      "name": "Czech",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "cy",
+      "name": "Welsh",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "da",
+      "name": "Danish",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "de",
+      "name": "German",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "dv",
+      "name": "Divehi",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "dz",
+      "name": "Dzongkha",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ee",
+      "name": "Ewe",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "el",
+      "name": "Greek",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "en-orig",
+      "name": "English (Original)",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "eo",
+      "name": "Esperanto",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "es",
+      "name": "Spanish",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "et",
+      "name": "Estonian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "eu",
+      "name": "Basque",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fa",
+      "name": "Persian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fi",
+      "name": "Finnish",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "fil",
+      "name": "Filipino",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fj",
+      "name": "Fijian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fo",
+      "name": "Faroese",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fr",
+      "name": "French",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "fy",
+      "name": "Western Frisian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ga",
+      "name": "Irish",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "gaa",
+      "name": "Ga",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "gd",
+      "name": "Scottish Gaelic",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "gl",
+      "name": "Galician",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "gn",
+      "name": "Guarani",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "gu",
+      "name": "Gujarati",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "gv",
+      "name": "Manx",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ha",
+      "name": "Hausa",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "haw",
+      "name": "Hawaiian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "hi",
+      "name": "Hindi",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "hmn",
+      "name": "Hmong",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "hr",
+      "name": "Croatian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ht",
+      "name": "Haitian Creole",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "hu",
+      "name": "Hungarian",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "hy",
+      "name": "Armenian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "id",
+      "name": "Indonesian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ig",
+      "name": "Igbo",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "is",
+      "name": "Icelandic",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "it",
+      "name": "Italian",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "iu",
+      "name": "Inuktitut",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "iw",
+      "name": "Hebrew",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "ja",
+      "name": "Japanese",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "jv",
+      "name": "Javanese",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ka",
+      "name": "Georgian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "kha",
+      "name": "Khasi",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "kk",
+      "name": "Kazakh",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "kl",
+      "name": "Kalaallisut",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "km",
+      "name": "Khmer",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "kn",
+      "name": "Kannada",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ko",
+      "name": "Korean",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "kri",
+      "name": "Krio",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ku",
+      "name": "Kurdish",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "ky",
+      "name": "Kyrgyz",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "la",
+      "name": "Latin",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "lb",
+      "name": "Luxembourgish",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "lg",
+      "name": "Ganda",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ln",
+      "name": "Lingala",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "lo",
+      "name": "Lao",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "lt",
+      "name": "Lithuanian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "lua",
+      "name": "Luba-Lulua",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "luo",
+      "name": "Luo",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "lv",
+      "name": "Latvian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "mfe",
+      "name": "Morisyen",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "mg",
+      "name": "Malagasy",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "mi",
+      "name": "Māori",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "mk",
+      "name": "Macedonian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ml",
+      "name": "Malayalam",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "mn",
+      "name": "Mongolian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "mr",
+      "name": "Marathi",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ms",
+      "name": "Malay",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "mt",
+      "name": "Maltese",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "my",
+      "name": "Burmese",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ne",
+      "name": "Nepali",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "new",
+      "name": "Newari",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "nl",
+      "name": "Dutch",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "no",
+      "name": "Norwegian",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "nso",
+      "name": "Northern Sotho",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ny",
+      "name": "Nyanja",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "oc",
+      "name": "Occitan",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "om",
+      "name": "Oromo",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "or",
+      "name": "Odia",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "os",
+      "name": "Ossetic",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "pa",
+      "name": "Punjabi",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "pam",
+      "name": "Pampanga",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "pl",
+      "name": "Polish",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "ps",
+      "name": "Pashto",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "pt",
+      "name": "Portuguese",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "pt-PT",
+      "name": "Portuguese (Portugal)",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "qu",
+      "name": "Quechua",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "rn",
+      "name": "Rundi",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ro",
+      "name": "Romanian",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "ru",
+      "name": "Russian",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "rw",
+      "name": "Kinyarwanda",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sa",
+      "name": "Sanskrit",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sd",
+      "name": "Sindhi",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sg",
+      "name": "Sango",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "si",
+      "name": "Sinhala",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sk",
+      "name": "Slovak",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "sl",
+      "name": "Slovenian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sm",
+      "name": "Samoan",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sn",
+      "name": "Shona",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "so",
+      "name": "Somali",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sq",
+      "name": "Albanian",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "sr",
+      "name": "Serbian",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ss",
+      "name": "Swati",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "st",
+      "name": "Southern Sotho",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "su",
+      "name": "Sundanese",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sv",
+      "name": "Swedish",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "sw",
+      "name": "Swahili",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ta",
+      "name": "Tamil",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "te",
+      "name": "Telugu",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "tg",
+      "name": "Tajik",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "th",
+      "name": "Thai",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ti",
+      "name": "Tigrinya",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "tk",
+      "name": "Turkmen",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "tn",
+      "name": "Tswana",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "to",
+      "name": "Tongan",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "tr",
+      "name": "Turkish",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "ts",
+      "name": "Tsonga",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "tt",
+      "name": "Tatar",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "tum",
+      "name": "Tumbuka",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ug",
+      "name": "Uyghur",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "uk",
+      "name": "Ukrainian",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "ur",
+      "name": "Urdu",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "uz",
+      "name": "Uzbek",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ve",
+      "name": "Venda",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "vi",
+      "name": "Vietnamese",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "war",
+      "name": "Waray",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "wo",
+      "name": "Wolof",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "xh",
+      "name": "Xhosa",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "yi",
+      "name": "Yiddish",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "yo",
+      "name": "Yoruba",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "zh-Hans",
+      "name": "Chinese (Simplified)",
+      "automatic": true,
+      "exts": [
+        "vtt",
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt"
+      ]
+    },
+    {
+      "lang": "zh-Hant",
+      "name": "Chinese (Traditional)",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    },
+    {
+      "lang": "zu",
+      "name": "Zulu",
+      "automatic": true,
+      "exts": [
+        "json3",
+        "srv1",
+        "srv2",
+        "srv3",
+        "ttml",
+        "srt",
+        "vtt"
+      ]
+    }
+  ],
+  "hasChapters": true
+}

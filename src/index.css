@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+/* The theme is decided by the `dark` class on the root element (see features/settings/appearance.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Theme tokens.
+ * Tailwind classes (`bg-surface`, `text-muted`, …) read these variables,
+ * so components do not need `dark:` variants for colors.
+ */
+:root {
+  color-scheme: light dark;
+  font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+
+  --c-app: #f6f7f9;
+  --c-surface: #ffffff;
+  --c-control: #ffffff;
+  --c-line: #e5e7eb;
+  --c-line-strong: #d1d5db;
+  --c-fg: #111827;
+  --c-fg-2: #374151;
+  --c-muted: #4b5563;
+  --c-accent: #2563eb;
+  --c-accent-hover: #1d4ed8;
+  --c-on-accent: #ffffff;
+  --c-focus: #1d4ed8;
+  --c-danger: #b91c1c;
+  --c-danger-bg: #fef2f2;
+  --c-danger-line: #fecaca;
+  --c-success: #047857;
+  --c-success-bg: #ecfdf5;
+  --c-track: #e5e7eb;
+  --c-inset: #eceef2;
+  --c-tab-active: #ffffff;
+  --c-hover: #f3f4f6;
+  --c-selected: #eff6ff;
+  --c-thumb: #d9e3f0;
+}
+
+:root.dark {
+  --c-app: #0f1115;
+  --c-surface: #161920;
+  --c-control: #1c2029;
+  --c-line: #262a33;
+  --c-line-strong: #343a46;
+  --c-fg: #e5e7eb;
+  --c-fg-2: #d1d5db;
+  --c-muted: #a8afbb;
+  --c-accent: #60a5fa;
+  --c-accent-hover: #93c5fd;
+  --c-on-accent: #0f1115;
+  --c-focus: #93c5fd;
+  --c-danger: #fca5a5;
+  --c-danger-bg: #1d1517;
+  --c-danger-line: #5b2a2e;
+  --c-success: #6ee7b7;
+  --c-success-bg: #11261e;
+  --c-track: #2a2f3a;
+  --c-inset: #1a1d24;
+  --c-tab-active: #2a2f3a;
+  --c-hover: #242935;
+  --c-selected: #1a2536;
+  --c-thumb: #243247;
+}
+
+@theme inline {
+  --color-app: var(--c-app);
+  --color-surface: var(--c-surface);
+  --color-control: var(--c-control);
+  --color-line: var(--c-line);
+  --color-line-strong: var(--c-line-strong);
+  --color-fg: var(--c-fg);
+  --color-fg-2: var(--c-fg-2);
+  --color-muted: var(--c-muted);
+  --color-accent: var(--c-accent);
+  --color-accent-hover: var(--c-accent-hover);
+  --color-on-accent: var(--c-on-accent);
+  --color-danger: var(--c-danger);
+  --color-danger-bg: var(--c-danger-bg);
+  --color-danger-line: var(--c-danger-line);
+  --color-success: var(--c-success);
+  --color-success-bg: var(--c-success-bg);
+  --color-track: var(--c-track);
+  --color-inset: var(--c-inset);
+  --color-tab-active: var(--c-tab-active);
+  --color-hover: var(--c-hover);
+  --color-selected: var(--c-selected);
+  --color-thumb: var(--c-thumb);
+  --radius-card: 14px;
+  --radius-ctl: 10px;
+}
+
+body {
+  margin: 0;
+  background: var(--c-app);
+  color: var(--c-fg);
+}
+
+/* Visible, well-contrasted focus ring (at least 3:1) in both themes. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--c-focus);
+  outline-offset: 2px;
+}
+
+::placeholder {
+  color: var(--c-muted);
+  opacity: 1;
+}

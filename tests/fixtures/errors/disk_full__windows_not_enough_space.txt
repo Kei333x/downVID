@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/downloader/http.py ("unable to open for writing") + Win32 message ERROR_DISK_FULL (112)
+ERROR: unable to open for writing: [WinError 112] There is not enough space on the disk: 'D:\\Video\\clip [XXXXXXXXXXX].f137.mp4.part'

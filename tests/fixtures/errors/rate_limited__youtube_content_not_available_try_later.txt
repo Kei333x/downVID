@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/extractor/youtube/_video.py (playabilityStatus reason "This content isn't available, try again later" forwarded by yt-dlp for anonymous throttling)
+ERROR: [youtube] XXXXXXXXXXX: This content isn't available, try again later. Use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Also see  https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies  for tips on effectively exporting YouTube cookies

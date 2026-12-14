@@ -1,0 +1,2 @@
+# captured: 2026-10-27, yt-dlp 2026.10.26, command: yt-dlp --no-config -P C:\Windows\System32\config https://www.w3schools.com/html/mov_bbb.mp4
+ERROR: unable to open for writing: [Errno 13] Permission denied: 'C:\\Windows\\System32\\config\\mov_bbb [mov_bbb].mp4.part'

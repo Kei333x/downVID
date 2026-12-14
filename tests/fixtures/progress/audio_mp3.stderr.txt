@@ -1,0 +1,4 @@
+DVPP {"status": "started", "postprocessor": "ExtractAudio", "_default_template": "ExtractAudio started"}
+DVPP {"status": "finished", "postprocessor": "ExtractAudio", "_default_template": "ExtractAudio finished"}
+DVPP {"status": "started", "postprocessor": "MoveFiles", "_default_template": "MoveFiles started"}
+DVPP {"status": "finished", "postprocessor": "MoveFiles", "_default_template": "MoveFiles finished"}

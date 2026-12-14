@@ -1,0 +1,1 @@
+ERROR: Unable to download video subtitles for 'it': HTTP Error 429: Too Many Requests

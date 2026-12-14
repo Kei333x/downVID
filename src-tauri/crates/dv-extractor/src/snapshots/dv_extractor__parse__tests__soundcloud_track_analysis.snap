@@ -1,0 +1,40 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: info
+---
+{
+  "id": "100000001",
+  "extractor": "soundcloud",
+  "webpageUrl": "https://soundcloud.com/samplechannel/sample-track",
+  "title": "Sample Track",
+  "uploader": "Sample Channel",
+  "channelUrl": null,
+  "durationS": 143.206,
+  "thumbnail": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-original.jpg",
+  "uploadDate": "20121011",
+  "isLive": false,
+  "formats": [
+    {
+      "formatId": "hls_aac_96k",
+      "ext": "m4a",
+      "vcodec": null,
+      "acodec": "mp4a.40.2",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 96.0,
+      "vbr": 0.0,
+      "abr": 96.0,
+      "filesize": 1718471,
+      "filesizeIsEstimate": true,
+      "protocol": "m3u8_native",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    }
+  ],
+  "subtitles": [],
+  "hasChapters": false
+}

@@ -1,0 +1,3 @@
+# source: yt-dlp source yt_dlp/YoutubeDL.py ("unable to download video data") + http.client.IncompleteRead from Python
+WARNING: [download] Got error: IncompleteRead(1048576 bytes read, 4194304 more expected). Retrying (1/10)...
+ERROR: unable to download video data: IncompleteRead(1048576 bytes read, 4194304 more expected)

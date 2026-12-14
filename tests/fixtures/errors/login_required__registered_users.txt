@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/extractor/common.py (InfoExtractor.raise_login_required + _login_hint)
+ERROR: [vimeo] 123456789: This video is only available for registered users. Use --cookies, --cookies-from-browser, --username and --password, --netrc-cmd, or --netrc (vimeo) to provide account credentials

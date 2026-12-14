@@ -1,0 +1,102 @@
+[workspace]
+members = [".", "crates/*"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+authors = ["Kei333x"]
+license = "MIT"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+unwrap_used = "warn"
+dbg_macro = "warn"
+
+[workspace.dependencies]
+dv-core = { path = "crates/dv-core" }
+dv-extractor = { path = "crates/dv-extractor" }
+dv-media = { path = "crates/dv-media" }
+dv-queue = { path = "crates/dv-queue" }
+dv-store = { path = "crates/dv-store" }
+dv-subs = { path = "crates/dv-subs" }
+dv-sidecar = { path = "crates/dv-sidecar" }
+dv-auth = { path = "crates/dv-auth" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["process", "io-util", "time", "macros", "rt-multi-thread", "sync"] }
+regex = "1"
+sqlx = { version = "0.8", default-features = false, features = ["sqlite", "runtime-tokio", "migrate", "macros"] }
+uuid = { version = "1", features = ["v7"] }
+insta = { version = "1", features = ["json", "redactions"] }
+# specta is in beta: versions pinned with "=" (see the tauri-specta docs)
+specta = { version = "=2.0.0-rc.26", features = ["derive"] }
+specta-typescript = "=0.0.13"
+tauri-specta = { version = "=2.0.0-rc.26", features = ["derive", "typescript"] }
+# yt-dlp updates (`dv-sidecar` only): rustls TLS, streaming download, SOCKS proxy.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream", "socks"] }
+sha2 = "0.10"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+
+[package]
+name = "downvid"
+description = "downVID: a desktop video downloader for Windows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "downvid_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2.7.4", features = [] }
+
+[dependencies]
+dv-auth.workspace = true
+dv-core.workspace = true
+dv-extractor.workspace = true
+dv-queue.workspace = true
+dv-sidecar.workspace = true
+dv-store.workspace = true
+dv-subs.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2.12.5", features = ["tray-icon"] }
+tauri-plugin-log = "2"
+log = "0.4"
+tokio.workspace = true
+specta.workspace = true
+specta-typescript.workspace = true
+tauri-specta.workspace = true
+tauri-plugin-single-instance = "2.5.5"
+tauri-plugin-dialog = "2.8.4"
+tauri-plugin-opener = "2.7.2"
+tauri-plugin-notification = "2.8.0"
+tauri-plugin-autostart = "2.7.0"
+tauri-plugin-clipboard-manager = "2.5.0"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

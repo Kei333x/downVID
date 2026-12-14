@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/extractor/common.py (RegexNotFoundError "Unable to extract") + yt_dlp/utils/_utils.py (bug_reports_message)
+ERROR: [vimeo] 123456789: Unable to extract config; please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U

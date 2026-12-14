@@ -1,0 +1,30 @@
+[package]
+name = "dv-auth"
+description = "WebView2 login and cookie export in Netscape format."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dv-core.workspace = true
+thiserror.workspace = true
+# Unique names for temporary files and cookie copies.
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Same version as `dv-sidecar`. DPAPI encrypts cookies at rest (`src/dpapi.rs`) and DACLs
+# protect folders holding login data (`src/acl.rs`): the only modules with `unsafe` in the crate.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+] }
+
+[lints]
+workspace = true

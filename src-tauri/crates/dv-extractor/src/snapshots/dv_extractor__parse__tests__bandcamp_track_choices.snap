@@ -1,0 +1,17 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: format_choices(& info)
+---
+{
+  "video": [],
+  "audio": [
+    {
+      "label": "MP3 128 kbit/s",
+      "codec": "mp3",
+      "abr": 128.0,
+      "formatId": "mp3-128",
+      "language": null,
+      "estimatedSize": 157576
+    }
+  ]
+}

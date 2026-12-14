@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/extractor/youtube/_video.py (playabilityStatus reason forwarded by yt-dlp)
+ERROR: [youtube] XXXXXXXXXXX: The uploader has not made this video available in your country

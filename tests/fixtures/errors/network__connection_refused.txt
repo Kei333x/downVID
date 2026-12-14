@@ -1,0 +1,2 @@
+# captured: 2026-10-27, yt-dlp 2026.10.26, command: yt-dlp --no-config --simulate http://REDACTED_IP:9/video.mp4 (IP redacted)
+ERROR: [generic] video: Unable to download webpage: HTTPConnection(host='REDACTED_IP', port=9): Failed to establish a new connection: [WinError 10061] Impossibile stabilire la connessione. Rifiuto persistente del computer di destinazione (caused by TransportError("HTTPConnection(host='REDACTED_IP', port=9): Failed to establish a new connection: [WinError 10061] Impossibile stabilire la connessione. Rifiuto persistente del computer di destinazione"))

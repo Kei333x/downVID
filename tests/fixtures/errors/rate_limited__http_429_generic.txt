@@ -1,0 +1,2 @@
+# captured: 2026-10-27, yt-dlp 2026.10.26, command: yt-dlp --no-config --simulate https://httpbin.org/status/429
+ERROR: [generic] 429: Unable to download webpage: HTTP Error 429: TOO MANY REQUESTS (caused by <HTTPError 429: TOO MANY REQUESTS>)

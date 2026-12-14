@@ -1,0 +1,40 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: info
+---
+{
+  "id": "1812978515",
+  "extractor": "Bandcamp",
+  "webpageUrl": "https://youtube-dl.bandcamp.com/track/youtube-dl-test-song",
+  "title": "youtube-dl \"'/\\ä↭ - youtube-dl \"'/\\ä↭ - youtube-dl test song \"'/\\ä↭",
+  "uploader": "youtube-dl \"'/\\ä↭",
+  "channelUrl": null,
+  "durationS": 9.8485,
+  "thumbnail": "https://f4.bcbits.com/img/a3216802731_5.jpg",
+  "uploadDate": "20121129",
+  "isLive": false,
+  "formats": [
+    {
+      "formatId": "mp3-128",
+      "ext": "mp3",
+      "vcodec": null,
+      "acodec": "mp3",
+      "width": null,
+      "height": null,
+      "fps": null,
+      "dynamicRange": null,
+      "tbr": 128.0,
+      "vbr": 0.0,
+      "abr": 128.0,
+      "filesize": 157576,
+      "filesizeIsEstimate": true,
+      "protocol": "https",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    }
+  ],
+  "subtitles": [],
+  "hasChapters": false
+}

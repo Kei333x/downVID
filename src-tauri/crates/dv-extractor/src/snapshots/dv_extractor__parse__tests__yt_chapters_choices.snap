@@ -1,0 +1,74 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: format_choices(& info)
+---
+{
+  "video": [
+    {
+      "label": "1080p",
+      "height": 1080,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "137",
+      "audioFormatId": "140",
+      "estimatedSize": 1163048830
+    },
+    {
+      "label": "720p",
+      "height": 720,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "136",
+      "audioFormatId": "140",
+      "estimatedSize": 617004928
+    },
+    {
+      "label": "360p",
+      "height": 360,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "vp9",
+      "videoFormatId": "243",
+      "audioFormatId": "140",
+      "estimatedSize": 192217617
+    },
+    {
+      "label": "144p",
+      "height": 144,
+      "fps": 30.0,
+      "dynamicRange": "sdr",
+      "codec": "avc",
+      "videoFormatId": "160",
+      "audioFormatId": "140",
+      "estimatedSize": 103340190
+    }
+  ],
+  "audio": [
+    {
+      "label": "AAC 129 kbit/s (en)",
+      "codec": "aac",
+      "abr": 129.472,
+      "formatId": "140",
+      "language": "en",
+      "estimatedSize": 70984313
+    },
+    {
+      "label": "Opus 115 kbit/s (en)",
+      "codec": "opus",
+      "abr": 114.89,
+      "formatId": "251",
+      "language": "en",
+      "estimatedSize": 62989198
+    },
+    {
+      "label": "AAC 49 kbit/s (en)",
+      "codec": "aac",
+      "abr": 48.783,
+      "formatId": "139",
+      "language": "en",
+      "estimatedSize": 26746490
+    }
+  ]
+}

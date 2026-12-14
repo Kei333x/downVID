@@ -1,0 +1,4 @@
+DVPP {"status": "started", "postprocessor": "Merger", "_default_template": "Merger started"}
+DVPP {"status": "finished", "postprocessor": "Merger", "_default_template": "Merger finished"}
+DVPP {"status": "started", "postprocessor": "MoveFiles", "_default_template": "MoveFiles started"}
+DVPP {"status": "finished", "postprocessor": "MoveFiles", "_default_template": "MoveFiles finished"}

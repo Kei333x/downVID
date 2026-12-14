@@ -1,0 +1,374 @@
+{
+ "id": "40108642",
+ "display_id": "Big_Buck_Bunny_4K.webm",
+ "formats": [
+  {
+   "url": "https://redacted.invalid/",
+   "width": 426,
+   "height": 240,
+   "tbr": 383,
+   "ext": "webm",
+   "vcodec": "vp9",
+   "acodec": "opus",
+   "dynamic_range": "SDR",
+   "protocol": "https",
+   "video_ext": "webm",
+   "audio_ext": "none",
+   "vbr": null,
+   "abr": null,
+   "resolution": "426x240",
+   "aspect_ratio": 1.77,
+   "filesize_approx": 30379224,
+   "format_id": "0",
+   "format": "0 - 426x240"
+  },
+  {
+   "url": "https://redacted.invalid/",
+   "width": 640,
+   "height": 360,
+   "tbr": 1636,
+   "ext": "mov",
+   "vcodec": "mp4v",
+   "acodec": "none",
+   "dynamic_range": "SDR",
+   "protocol": "https",
+   "video_ext": "mov",
+   "audio_ext": "none",
+   "abr": 0,
+   "vbr": 1636,
+   "resolution": "640x360",
+   "aspect_ratio": 1.78,
+   "filesize_approx": 129766088,
+   "format_id": "1",
+   "format": "1 - 640x360"
+  },
+  {
+   "url": "https://redacted.invalid/",
+   "width": 854,
+   "height": 480,
+   "tbr": 1218,
+   "ext": "webm",
+   "vcodec": "vp9",
+   "acodec": "opus",
+   "dynamic_range": "SDR",
+   "protocol": "https",
+   "video_ext": "webm",
+   "audio_ext": "none",
+   "vbr": null,
+   "abr": null,
+   "resolution": "854x480",
+   "aspect_ratio": 1.78,
+   "filesize_approx": 96610694,
+   "format_id": "2",
+   "format": "2 - 854x480"
+  },
+  {
+   "url": "https://redacted.invalid/",
+   "width": 1920,
+   "height": 1080,
+   "tbr": 3788,
+   "ext": "webm",
+   "vcodec": "vp9",
+   "acodec": "opus",
+   "dynamic_range": "SDR",
+   "protocol": "https",
+   "video_ext": "webm",
+   "audio_ext": "none",
+   "vbr": null,
+   "abr": null,
+   "resolution": "1920x1080",
+   "aspect_ratio": 1.78,
+   "filesize_approx": 300460845,
+   "format_id": "3",
+   "format": "3 - 1920x1080"
+  },
+  {
+   "url": "https://redacted.invalid/",
+   "width": 4000,
+   "height": 2250,
+   "tbr": 37378,
+   "ext": "webm",
+   "vcodec": "vp8",
+   "acodec": "vorbis",
+   "dynamic_range": "SDR",
+   "protocol": "https",
+   "video_ext": "webm",
+   "audio_ext": "none",
+   "vbr": null,
+   "abr": null,
+   "resolution": "4000x2250",
+   "aspect_ratio": 1.78,
+   "filesize_approx": 2964790254,
+   "format_id": "4",
+   "format": "4 - 4000x2250"
+  },
+  {
+   "url": "https://redacted.invalid/",
+   "format_id": "source",
+   "quality": 10,
+   "width": 4000,
+   "height": 2250,
+   "filesize": 2964839055,
+   "protocol": "https",
+   "ext": "webm",
+   "video_ext": "webm",
+   "audio_ext": "none",
+   "vbr": null,
+   "abr": null,
+   "tbr": null,
+   "resolution": "4000x2250",
+   "dynamic_range": "SDR",
+   "aspect_ratio": 1.78,
+   "format": "source - 4000x2250"
+  }
+ ],
+ "subtitles": {
+  "ar": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "cs": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "da": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "de": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "en": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "es": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "fa": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "fi": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "fr": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "hi": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "hr": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "hu": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "id": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "it": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "ja": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "ko": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "ms": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "nb": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "nl": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "pl": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "pt": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "ro": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "ru": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "sk": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "sv": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "th": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "tr": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "ur": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "vi": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "zh-Hans-CN": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ],
+  "zh-Hant-TW": [
+   {
+    "url": "https://redacted.invalid/",
+    "ext": "vtt"
+   }
+  ]
+ },
+ "title": "Big Buck Bunny 4K",
+ "timestamp": 1431282216,
+ "description": "Sample description.",
+ "uploader": "Sample Channel",
+ "duration": 634.553,
+ "license": "Creative Commons Attribution 3.0",
+ "categories": [
+  "WebM videos",
+  "Anthropomorphic animals",
+  "Featured media",
+  "Featured pictures",
+  "Featured pictures on Wikipedia, English",
+  "Media of the day",
+  "Big Buck Bunny multimedia",
+  "Videos of 2008 from the Netherlands",
+  "Video display resolution 4000 x 2250",
+  "Blender movies",
+  "Videos of short films from 2008",
+  "Featured media of animated videos",
+  "Featured media uploaded by Sample Channel",
+  "Vorbis videos",
+  "VP8 videos"
+ ],
+ "webpage_url": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm",
+ "original_url": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm",
+ "webpage_url_basename": "File:Big_Buck_Bunny_4K.webm",
+ "webpage_url_domain": "commons.wikimedia.org",
+ "extractor": "wikimedia.org",
+ "extractor_key": "Wikimedia",
+ "playlist": null,
+ "playlist_index": null,
+ "fulltitle": "Big Buck Bunny 4K",
+ "duration_string": "10:34",
+ "upload_date": "20150510",
+ "release_year": null,
+ "_has_drm": null,
+ "epoch": 1793117951,
+ "url": "https://redacted.invalid/",
+ "format_id": "source",
+ "quality": 10,
+ "width": 4000,
+ "height": 2250,
+ "filesize": 2964839055,
+ "protocol": "https",
+ "ext": "webm",
+ "video_ext": "webm",
+ "audio_ext": "none",
+ "vbr": null,
+ "abr": null,
+ "tbr": null,
+ "resolution": "4000x2250",
+ "dynamic_range": "SDR",
+ "aspect_ratio": 1.78,
+ "format": "source - 4000x2250",
+ "_type": "video",
+ "_version": {
+  "version": "2026.10.26",
+  "current_git_head": null,
+  "release_git_head": "c91f8de0bfb3577894abad716eaaa01659e6bd14",
+  "repository": "yt-dlp/yt-dlp"
+ }
+}

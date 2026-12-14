@@ -1,0 +1,26 @@
+[package]
+name = "dv-extractor"
+description = "Wrapper around yt-dlp: argument building, JSON and progress parsing, error classification."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dv-core.workspace = true
+# Cookies of sites that need a login: one file per domain and temporary copies for `--cookies`.
+dv-auth.workspace = true
+dv-sidecar.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+regex.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+tokio.workspace = true

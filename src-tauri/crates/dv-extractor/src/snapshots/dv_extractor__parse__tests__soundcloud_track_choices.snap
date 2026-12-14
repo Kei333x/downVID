@@ -1,0 +1,17 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: format_choices(& info)
+---
+{
+  "video": [],
+  "audio": [
+    {
+      "label": "AAC 96 kbit/s",
+      "codec": "aac",
+      "abr": 96.0,
+      "formatId": "hls_aac_96k",
+      "language": null,
+      "estimatedSize": 1718471
+    }
+  ]
+}

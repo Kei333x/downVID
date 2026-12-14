@@ -1,0 +1,389 @@
+---
+source: crates/dv-extractor/src/parse.rs
+expression: info
+---
+{
+  "id": "40108642",
+  "extractor": "wikimedia.org",
+  "webpageUrl": "https://commons.wikimedia.org/wiki/File:Big_Buck_Bunny_4K.webm",
+  "title": "Big Buck Bunny 4K",
+  "uploader": "Sample Channel",
+  "channelUrl": null,
+  "durationS": 634.553,
+  "thumbnail": null,
+  "uploadDate": "20150510",
+  "isLive": false,
+  "formats": [
+    {
+      "formatId": "0",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": "opus",
+      "width": 426,
+      "height": 240,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 383.0,
+      "vbr": null,
+      "abr": null,
+      "filesize": 30379224,
+      "filesizeIsEstimate": true,
+      "protocol": "https",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "1",
+      "ext": "mov",
+      "vcodec": "mp4v",
+      "acodec": null,
+      "width": 640,
+      "height": 360,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 1636.0,
+      "vbr": 1636.0,
+      "abr": 0.0,
+      "filesize": 129766088,
+      "filesizeIsEstimate": true,
+      "protocol": "https",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "2",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": "opus",
+      "width": 854,
+      "height": 480,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 1218.0,
+      "vbr": null,
+      "abr": null,
+      "filesize": 96610694,
+      "filesizeIsEstimate": true,
+      "protocol": "https",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "3",
+      "ext": "webm",
+      "vcodec": "vp9",
+      "acodec": "opus",
+      "width": 1920,
+      "height": 1080,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 3788.0,
+      "vbr": null,
+      "abr": null,
+      "filesize": 300460845,
+      "filesizeIsEstimate": true,
+      "protocol": "https",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "4",
+      "ext": "webm",
+      "vcodec": "vp8",
+      "acodec": "vorbis",
+      "width": 4000,
+      "height": 2250,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": 37378.0,
+      "vbr": null,
+      "abr": null,
+      "filesize": 2964790254,
+      "filesizeIsEstimate": true,
+      "protocol": "https",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    },
+    {
+      "formatId": "source",
+      "ext": "webm",
+      "vcodec": "unknown",
+      "acodec": "unknown",
+      "width": 4000,
+      "height": 2250,
+      "fps": null,
+      "dynamicRange": "sdr",
+      "tbr": null,
+      "vbr": null,
+      "abr": null,
+      "filesize": 2964839055,
+      "filesizeIsEstimate": false,
+      "protocol": "https",
+      "formatNote": null,
+      "language": null,
+      "audioChannels": null,
+      "languagePreference": null
+    }
+  ],
+  "subtitles": [
+    {
+      "lang": "ar",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "cs",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "da",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "de",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "en",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "es",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fa",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fi",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "fr",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "hi",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "hr",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "hu",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "id",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "it",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ja",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ko",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ms",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "nb",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "nl",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "pl",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "pt",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ro",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ru",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sk",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "sv",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "th",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "tr",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "ur",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "vi",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "zh-Hans-CN",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    },
+    {
+      "lang": "zh-Hant-TW",
+      "name": null,
+      "automatic": false,
+      "exts": [
+        "vtt"
+      ]
+    }
+  ],
+  "hasChapters": false
+}

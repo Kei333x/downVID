@@ -1,0 +1,3 @@
+# source: yt-dlp source yt_dlp/YoutubeDL.py ("Postprocessing:") + yt_dlp/postprocessor/ffmpeg.py (last line of ffmpeg stderr)
+[Merger] Merging formats into "clip [XXXXXXXXXXX].mp4"
+ERROR: Postprocessing: Conversion failed!

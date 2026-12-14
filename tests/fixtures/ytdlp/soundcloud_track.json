@@ -1,0 +1,156 @@
+{
+ "uploader": "Sample Channel",
+ "uploader_id": "@samplechannel",
+ "uploader_url": "https://soundcloud.com/samplechannel",
+ "timestamp": 1349920598,
+ "title": "Sample Track",
+ "track": "Sample Track",
+ "description": "Sample description.",
+ "duration": 143.206,
+ "webpage_url": "https://soundcloud.com/samplechannel/sample-track",
+ "license": "all-rights-reserved",
+ "view_count": 36297,
+ "like_count": 2,
+ "comment_count": 1,
+ "repost_count": 0,
+ "modified_timestamp": 1350184468,
+ "tags": [
+  "sample"
+ ],
+ "id": "100000001",
+ "thumbnails": [
+  {
+   "id": "mini",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-mini.jpg",
+   "width": 16,
+   "height": 16,
+   "resolution": "16x16"
+  },
+  {
+   "id": "tiny",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-tiny.jpg",
+   "width": 20,
+   "height": 20,
+   "resolution": "20x20"
+  },
+  {
+   "id": "small",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-small.jpg",
+   "width": 32,
+   "height": 32,
+   "resolution": "32x32"
+  },
+  {
+   "id": "badge",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-badge.jpg",
+   "width": 47,
+   "height": 47,
+   "resolution": "47x47"
+  },
+  {
+   "id": "t67x67",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-t67x67.jpg",
+   "width": 67,
+   "height": 67,
+   "resolution": "67x67"
+  },
+  {
+   "id": "large",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-large.jpg",
+   "width": 100,
+   "height": 100,
+   "resolution": "100x100"
+  },
+  {
+   "id": "t300x300",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-t300x300.jpg",
+   "width": 300,
+   "height": 300,
+   "resolution": "300x300"
+  },
+  {
+   "id": "crop",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-crop.jpg",
+   "width": 400,
+   "height": 400,
+   "resolution": "400x400"
+  },
+  {
+   "id": "t500x500",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-t500x500.jpg",
+   "width": 500,
+   "height": 500,
+   "resolution": "500x500"
+  },
+  {
+   "id": "original",
+   "url": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-original.jpg",
+   "preference": 10
+  }
+ ],
+ "formats": [
+  {
+   "format_id": "hls_aac_96k",
+   "url": "https://redacted.invalid/",
+   "ext": "m4a",
+   "acodec": "mp4a.40.2",
+   "vcodec": "none",
+   "abr": 96,
+   "protocol": "m3u8_native",
+   "container": "m4a_dash",
+   "quality": -1,
+   "format_note": null,
+   "preference": null,
+   "audio_ext": "m4a",
+   "video_ext": "none",
+   "vbr": 0,
+   "tbr": 96,
+   "resolution": "audio only",
+   "aspect_ratio": null,
+   "filesize_approx": 1718471,
+   "format": "hls_aac_96k - audio only"
+  }
+ ],
+ "original_url": "https://soundcloud.com/samplechannel/sample-track",
+ "webpage_url_basename": "sample-track",
+ "webpage_url_domain": "soundcloud.com",
+ "extractor": "soundcloud",
+ "extractor_key": "Soundcloud",
+ "playlist": null,
+ "playlist_index": null,
+ "thumbnail": "https://i1.sndcdn.com/artworks-000031955188-rwb18x-original.jpg",
+ "display_id": "100000001",
+ "fulltitle": "Sample Track",
+ "duration_string": "2:23",
+ "upload_date": "20121011",
+ "modified_date": "20121014",
+ "release_year": null,
+ "_has_drm": null,
+ "epoch": 1793117948,
+ "format_id": "hls_aac_96k",
+ "url": "https://redacted.invalid/",
+ "ext": "m4a",
+ "acodec": "mp4a.40.2",
+ "vcodec": "none",
+ "abr": 96,
+ "protocol": "m3u8_native",
+ "container": "m4a_dash",
+ "quality": -1,
+ "format_note": null,
+ "preference": null,
+ "audio_ext": "m4a",
+ "video_ext": "none",
+ "vbr": 0,
+ "tbr": 96,
+ "resolution": "audio only",
+ "aspect_ratio": null,
+ "filesize_approx": 1718471,
+ "format": "hls_aac_96k - audio only",
+ "_type": "video",
+ "_version": {
+  "version": "2026.10.26",
+  "current_git_head": null,
+  "release_git_head": "c91f8de0bfb3577894abad716eaaa01659e6bd14",
+  "repository": "yt-dlp/yt-dlp"
+ }
+}

@@ -1,0 +1,30 @@
+[package]
+name = "dv-subs"
+description = "Channel/playlist subscriptions with periodic checks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+dv-core.workspace = true
+dv-extractor.workspace = true
+dv-queue.workspace = true
+dv-store.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+log = "0.4"
+
+[dev-dependencies]
+serde_json.workspace = true
+
+# Fake yt-dlp for integration tests: prints the feed saved next to the executable.
+[[bin]]
+name = "fake-feed"
+path = "src/bin/fake-feed.rs"
+test = false
+
+[lints]
+workspace = true

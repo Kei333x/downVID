@@ -1,0 +1,2 @@
+# captured: 2026-10-27, yt-dlp 2026.10.26, command: yt-dlp --no-config --simulate https://httpbin.org/status/404
+ERROR: [generic] 404: Unable to download webpage: HTTP Error 404: NOT FOUND (caused by <HTTPError 404: NOT FOUND>)

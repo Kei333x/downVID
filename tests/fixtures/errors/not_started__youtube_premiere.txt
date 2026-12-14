@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/extractor/youtube/_video.py (playabilityStatus reason LIVE_STREAM_OFFLINE inoltrato da yt-dlp)
+ERROR: [youtube] XXXXXXXXXXX: Premieres in 2 hours

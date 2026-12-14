@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/extractor/common.py (InfoExtractor.raise_geo_restricted)
+ERROR: [vimeo] 123456789: This video is not available from your location due to geo restriction

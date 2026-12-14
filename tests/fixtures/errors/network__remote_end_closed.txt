@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/extractor/common.py (errnote "Unable to download webpage") + http.client.RemoteDisconnected from Python
+ERROR: [generic] video: Unable to download webpage: Remote end closed connection without response (caused by RemoteDisconnected('Remote end closed connection without response'))
