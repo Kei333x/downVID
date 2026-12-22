@@ -224,3 +224,19 @@ fn temp_dir_guard_removes_the_directory_on_drop() {
     drop(TempDirGuard(dir.clone()));
     assert!(!dir.exists());
 }
+
+#[test]
+fn default_file_name_is_the_one_of_the_settings() {
+    let tools = AnalyzeTools {
+        yt_dlp: PathBuf::new(),
+        deno: None,
+        ffmpeg: None,
+        proxy: None,
+        cookies_dir: None,
+        temp_dir: None,
+    };
+    assert_eq!(
+        QueueConfig::new("temp", tools).filename_template,
+        dv_core::settings::DEFAULT_FILENAME_TEMPLATE
+    );
+}

@@ -92,7 +92,7 @@ const CUSTOM_NAME_LIMIT: &str = "150";
 
 /// Limits a whole title in a custom template like the default one does (same reasons).
 fn limit_title(template: &str) -> String {
-    template.replace("%(title)s", "%(title).120B")
+    template.replace("%(title)s", "%(title).100s")
 }
 
 /// A folder as a `-P` value. yt-dlp expands `$NAME` and `%NAME%` in it with Python's
@@ -181,7 +181,9 @@ fn push_subtitles(args: &mut Vec<OsString>, subs: &SubtitleRequest, container: C
 /// with yt-dlp 2026.10.26, exit code 0).
 ///
 /// One download is one video: `--playlist-items` takes a single item from an address that turns out
-/// to be a list, because only one file is recorded and verified. It has no effect on a video.
+/// to be a list, because only one file is recorded and verified. It has no effect on a video. The
+/// size of the list goes on the `DVLIST` line, so that the queue can tell that items are missing
+/// (a `multi_video`, the parts of one video, is a list too: verified with yt-dlp 2026.12.12).
 ///
 /// Playlist: `-P` points to the subfolder and `-o` prefixes the index to the file name template.
 ///
@@ -211,6 +213,9 @@ pub fn download_args(spec: &DownloadSpec) -> Result<Vec<OsString>, DownloadArgsE
         "download:DVPROG %(progress)j",
         "--progress-template",
         "postprocess:DVPP %(progress)j",
+        "--print",
+        // Before `DVFILE`, which may be the last line read.
+        "after_move:DVLIST %(playlist_count|0)s %(playlist_index|0)s",
         "--print",
         "after_move:DVFILE %(filepath)s",
         "--continue",
@@ -487,7 +492,7 @@ mod tests {
         assert!(joined.contains("--retries 10 --fragment-retries 10 --concurrent-fragments 4"));
         assert!(joined.contains("--no-playlist --replace-in-metadata title "));
         assert!(joined.contains("--playlist-items 1 "));
-        assert!(joined.contains(r"-P C:\out -P temp:C:\tmp -o %(title).120B [%(id)s].%(ext)s -f "));
+        assert!(joined.contains(r"-P C:\out -P temp:C:\tmp -o %(title).100s [%(id)s].%(ext)s -f "));
         assert!(joined.contains(r"--js-runtimes deno:C:\app\deno.exe"));
         assert!(joined.contains(r"--ffmpeg-location C:\app\ffmpeg.exe"));
         assert!(pos(&args, "-f") < pos(&args, "--js-runtimes"));
@@ -762,7 +767,7 @@ mod tests {
             );
             assert_eq!(
                 args[pos(&args, "-o") + 1],
-                format!("{prefix} - %(title).120B [%(id)s].%(ext)s")
+                format!("{prefix} - %(title).100s [%(id)s].%(ext)s")
             );
             // `-P temp:` stays as is.
             assert!(args.contains(&r"temp:C:\tmp".to_owned()));
@@ -823,7 +828,7 @@ mod tests {
         assert_eq!(custom[pos(&custom, "--trim-filenames") + 1], "150");
         assert_eq!(
             custom[pos(&custom, "-o") + 1],
-            "%(uploader)s/%(title).120B - %(title).20s.%(ext)s"
+            "%(uploader)s/%(title).100s - %(title).20s.%(ext)s"
         );
     }
 
@@ -906,6 +911,9 @@ mod tests {
         stdout
     }
 
+    /// In a title given to `simulate`: half an emoji, which a Rust string cannot contain.
+    const LONE_SURROGATE_MARK: &str = "@@half@@";
+
     /// What yt-dlp prints for `field` with the arguments of `spec`, for a video with these
     /// `formats`. Nothing is downloaded.
     fn simulate(
@@ -926,7 +934,8 @@ mod tests {
         let file = folder
             .0
             .join(format!("{:?}.json", std::thread::current().id()));
-        std::fs::write(&file, info.to_string()).unwrap();
+        let info = info.to_string().replace(LONE_SURROGATE_MARK, "\\ud83d");
+        std::fs::write(&file, info).unwrap();
         let args = ["--simulate", "--print", field, "--load-info-json"];
         let args = [&args[..], &[file.to_str().unwrap()]].concat();
         run_yt_dlp(spec, &args).trim_end().to_owned()
@@ -1013,7 +1022,13 @@ mod tests {
         let request = video(Container::Mp4);
         let formats = serde_json::json!([{"format_id": "m", "ext": "mp4"}]);
         let custom = "%(title)s by %(id)s.%(ext)s";
-        for title in ["長".repeat(250), "Word. ".repeat(60)] {
+        let broken = format!("cut {LONE_SURROGATE_MARK} end {}", "x".repeat(60));
+        for title in [
+            "長".repeat(250),
+            "😀".repeat(250),
+            "Word. ".repeat(60),
+            broken,
+        ] {
             for (template, end) in [(DEFAULT_FILENAME_TEMPLATE, " [abc].mp4"), (custom, ".mp4")] {
                 let spec = DownloadSpec {
                     filename_template: template,
@@ -1023,6 +1038,7 @@ mod tests {
                 let name = path.rsplit('\\').next().unwrap();
                 assert!(name.ends_with(end), "{name}");
                 assert!((40..160).contains(&name.chars().count()), "{name}");
+                assert!(name.encode_utf16().count() <= 255, "{name}");
             }
         }
     }

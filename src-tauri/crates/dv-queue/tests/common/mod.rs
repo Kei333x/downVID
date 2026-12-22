@@ -49,6 +49,8 @@ pub struct Log {
     pub progress: Vec<(Instant, DownloadProgress)>,
     pub added: Vec<DownloadId>,
     pub removed: Vec<DownloadId>,
+    /// Errors that became final because their automatic retry was cancelled.
+    pub given_up: Vec<(DownloadId, ErrorCode)>,
 }
 
 impl Log {
@@ -204,6 +206,11 @@ impl EventSink for Recorder {
             will_retry,
         };
         self.push(|log| log.statuses.push(event));
+    }
+
+    fn given_up(&self, id: &DownloadId, error: &UserError) {
+        let entry = (id.clone(), error.code);
+        self.push(|log| log.given_up.push(entry));
     }
 
     fn progress(&self, progress: &DownloadProgress) {
@@ -482,4 +489,29 @@ pub async fn sleep_precise(until: Instant) {
 /// Default initial states (`Queued`) for `assert_valid_sequences`.
 pub fn from_queued() -> HashMap<DownloadId, DownloadStatus> {
     HashMap::new()
+}
+
+/// Creates a junction (needs no privileges, unlike a symbolic link).
+#[cfg(windows)]
+pub fn junction(link: &Path, target: &Path) {
+    // `mklink` takes a forward slash for an option.
+    let native = |path: &Path| std::path::absolute(path).expect("absolute path");
+    let output = std::process::Command::new("cmd")
+        .args(["/d", "/c", "mklink", "/J"])
+        .args([native(link), native(target)])
+        .output()
+        .expect("mklink");
+    assert!(output.status.success(), "mklink: {output:?}");
+}
+
+/// One second of video without an audio track.
+pub fn make_silent_clip(ffmpeg: &Path, dest: &Path) {
+    let status = std::process::Command::new(ffmpeg)
+        .args(["-v", "error", "-f", "lavfi", "-i"])
+        .arg("testsrc=size=64x64:rate=10:duration=1")
+        .args(["-c:v", "mpeg4"])
+        .arg(dest)
+        .status()
+        .expect("ffmpeg");
+    assert!(status.success());
 }

@@ -8,7 +8,7 @@ use dv_core::subscription::{
 use dv_core::{
     ErrorCode, NewSubscription, Subscription, SubscriptionChecked, SubscriptionId, UserError,
 };
-use dv_store::StoreError;
+use dv_store::{Store, StoreError};
 use dv_subs::SubsError;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -94,30 +94,47 @@ pub async fn add_subscription(
         .await
         .map_err(|err| store_error(&err))?;
     let id = record.subscription.id;
-    // First check: reads the title and records (or enqueues) the content already published.
-    // An unreadable feed is not a command error: it ends up in the subscription's `last_error`.
+    let checked = first_check(&state, &id).await;
+    keep_only_if_checked(&state.store, &id, checked).await
+}
+
+/// First check of a new subscription: reads the title and records (or enqueues) the content
+/// already published. An unreadable feed is not an error: it ends up in `last_error`.
+async fn first_check(state: &Downloads, id: &SubscriptionId) -> Result<Subscription, UserError> {
     state
         .subs
         .checker
-        .check_id(&id, false)
+        .check_id(id, false)
         .await
         .map_err(|err| subs_error(&err))?;
     let current = state
         .store
-        .get_subscription(&id)
+        .get_subscription(id)
         .await
         .map_err(|err| store_error(&err))?
         .ok_or_else(|| store_error(&StoreError::SubscriptionNotFound(id.clone())))?;
-    // The link is neither a channel nor a playlist: the subscription must not exist.
-    if let Some(error) = rejected_first_check(&current.subscription) {
-        state
-            .store
-            .delete_subscription(&id)
-            .await
-            .map_err(|err| store_error(&err))?;
-        return Err(error);
+    // The link is neither a channel nor a playlist.
+    match rejected_first_check(&current.subscription) {
+        Some(error) => Err(error),
+        None => Ok(current.subscription),
     }
-    Ok(current.subscription)
+}
+
+/// A command that fails must leave nothing behind: a subscription reported as not added would
+/// keep downloading, and adding it again would answer that it already exists.
+async fn keep_only_if_checked(
+    store: &Store,
+    id: &SubscriptionId,
+    checked: Result<Subscription, UserError>,
+) -> Result<Subscription, UserError> {
+    if checked.is_err() {
+        match store.delete_subscription(id).await {
+            // `SubscriptionNotFound`: deleted by the user in the meantime.
+            Ok(()) | Err(StoreError::SubscriptionNotFound(_)) => {}
+            Err(err) => log::error!("subscription {id} not added but not deleted: {err}"),
+        }
+    }
+    checked
 }
 
 /// Changes the quality, folder, interval, filters or enabled state of a subscription.
@@ -220,6 +237,31 @@ mod tests {
             queued_total: 0,
             created_at: 0,
         }
+    }
+
+    #[tokio::test]
+    async fn failed_first_check_leaves_no_subscription() {
+        let store = Store::open_in_memory().await.unwrap();
+        let new = NewSubscription {
+            url: "https://videos.example/list".to_owned(),
+            request: sub(None).request,
+            subtitles: None,
+            output_dir: None,
+            check_every_m: 60,
+            download_latest: 0,
+            skip_shorts: false,
+            skip_live: false,
+        };
+        let added = store.insert_subscription(&new, 1).await.unwrap();
+        let added = added.subscription;
+        let kept = keep_only_if_checked(&store, &added.id, Ok(added.clone())).await;
+        assert_eq!(kept.unwrap(), added);
+        assert_eq!(store.list_subscriptions().await.unwrap().len(), 1);
+
+        let failure = store_error(&StoreError::Corrupt("x".to_owned()));
+        let failed = keep_only_if_checked(&store, &added.id, Err(failure.clone())).await;
+        assert_eq!(failed.unwrap_err(), failure);
+        assert!(store.list_subscriptions().await.unwrap().is_empty());
     }
 
     #[test]

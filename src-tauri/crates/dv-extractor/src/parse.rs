@@ -305,21 +305,24 @@ fn item_number(position: usize) -> u32 {
 /// Fragment that tells apart the videos of one page. It never reaches the site.
 const ITEM_MARKER: &str = "#downvid-item=";
 
-/// Address of the video number `item` (1-based) of `page`, read back by [`split_item_url`].
+/// Address of the video number `item` (1-based) of `page`, read back by [`marked_item`]. The first
+/// one is marked too: it was chosen from the list, unlike the bare address of the page.
 fn item_url(page: &str, item: u32) -> String {
-    if item == 1 {
-        page.to_owned()
-    } else {
-        format!("{page}{ITEM_MARKER}{item}")
-    }
+    format!("{page}{ITEM_MARKER}{item}")
+}
+
+/// Page and number of a video that the analysis told apart from the others of the same page;
+/// `None` for any other address.
+#[must_use]
+pub fn marked_item(url: &str) -> Option<(&str, u32)> {
+    let (page, item) = url.rsplit_once(ITEM_MARKER)?;
+    Some((page, item.parse().ok().filter(|item| *item > 0)?))
 }
 
 /// Address to download and number of the item to take from it if it turns out to be a list: the
 /// one written by the analysis for a page with several videos, otherwise 1.
 pub(crate) fn split_item_url(url: &str) -> (&str, u32) {
-    url.rsplit_once(ITEM_MARKER)
-        .and_then(|(page, item)| Some((page, item.parse().ok().filter(|item| *item > 0)?)))
-        .unwrap_or((url, 1))
+    marked_item(url).unwrap_or((url, 1))
 }
 
 /// Playlist item. Only an address is needed to download it: without one it is dropped, while a
@@ -1472,6 +1475,13 @@ mod tests {
         ] {
             assert_eq!(split_item_url(url), (url, 1));
         }
+        assert_eq!(
+            urls(&playlist(
+                r#"{"_type":"playlist","id":"p","title":"P","webpage_url":"https://a.example/p",
+                "entries":[{"id":"1","webpage_url":"https://a.example/p"}]}"#
+            )),
+            ["https://a.example/p#downvid-item=1"]
+        );
         assert_eq!(
             split_item_url("https://a.example/#/v#downvid-item=12"),
             ("https://a.example/#/v", 12)

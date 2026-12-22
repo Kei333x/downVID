@@ -13,10 +13,11 @@ use std::time::{Duration, SystemTime};
 use dv_core::state::DownloadEvent;
 use dv_core::{
     Analysis, AnalyzeResult, DownloadId, DownloadProgress, DownloadRow, DownloadStatus, ErrorCode,
-    FormatRequest, ProgressPhase, UserError,
+    PlaylistInfo, ProgressPhase, UserError, same_site,
 };
 use dv_extractor::analyze::{
-    AnalyzeTools, JOB_COPY_NAME, YT_DLP_MISSING, analyze, cookies_source, write_cookies_copy,
+    AnalyzeTools, JOB_COPY_NAME, YT_DLP_MISSING, analyze, cookies_source, marked_item,
+    write_cookies_copy, yt_dlp_command,
 };
 use dv_extractor::capture::{
     CaptureNeed, apply_page, best_candidate, capture_need, needs_user, prefer_capture,
@@ -24,12 +25,14 @@ use dv_extractor::capture::{
 use dv_extractor::download::{DownloadArgsError, DownloadSpec, download_args, expected_streams};
 use dv_extractor::errors::{classify_stderr, user_message};
 use dv_extractor::progress::{ProgressLine, ProgressTracker, Snapshot, parse_line};
+use dv_media::ProbeError;
 use dv_sidecar::process::{CommandSpec, OutputLine, ProcessError, RunningProcess};
 use dv_store::MediaInfoUpdate;
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
 use crate::intent::Intent;
+use crate::redact::redact_urls;
 use crate::{Inner, SinkEvent, fsutil};
 
 /// Stderr lines kept for `classify_stderr` (the last ones).
@@ -175,9 +178,15 @@ async fn execute(
             detail: Some(format!("{}: {err}", temp_dir.display())),
         });
     }
+    // A cookie of the user goes only where the link they gave goes: see `may_use_cookies`.
+    let cookies = if may_use_cookies(&row.url, &source_url) {
+        cookies_source(&source_url, &tools)
+    } else {
+        None
+    };
     // yt-dlp rewrites the `--cookies` file on exit: it gets a plaintext (decrypted) copy in the
     // job folder. If the copy fails the job fails (never a silent download without cookies).
-    let cookies_file = match cookies_source(&source_url, &tools) {
+    let cookies_file = match cookies {
         Some(source) => {
             let copy = temp_dir.join(JOB_COPY_NAME);
             let dest = copy.clone();
@@ -221,9 +230,7 @@ async fn execute(
             Err(err) => return JobEnd::Failed(args_error(err)),
         };
         // No overall timeout: a download can last hours (stalls are handled separately).
-        let spec = CommandSpec::new(&tools.yt_dlp)
-            .args(args)
-            .env("PYTHONIOENCODING", "utf-8");
+        let spec = yt_dlp_command(&tools).args(args);
         let process = match start_download(inner, &row.id, spec).await {
             Ok(process) => process,
             Err(end) => return end,
@@ -254,6 +261,10 @@ async fn run_analysis(
     intent: &mut watch::Receiver<Option<Intent>>,
 ) -> Result<String, JobEnd> {
     let tools = inner.tools(&inner.download_options());
+    let (page, item) = match marked_item(&row.url) {
+        Some((page, item)) => (page, Some(item)),
+        None => (row.url.as_str(), None),
+    };
     let result = tokio::select! {
         // `biased`: an already recorded intent wins before the process even starts.
         biased;
@@ -261,13 +272,20 @@ async fn run_analysis(
             // The analysis future is dropped: dropping the process terminates the tree.
             return Err(JobEnd::Interrupted);
         }
-        result = analyze_with_page(inner, &row.url, &tools) => result,
+        result = analyze_with_page(inner, page, &tools) => result,
     };
     let (result, media_url) = result;
     let info = match result {
-        Ok(analysis) => match analysis.result {
-            AnalyzeResult::Video(info) => info,
-            AnalyzeResult::Playlist(_) => {
+        Ok(analysis) => match (analysis.result, item) {
+            // The page has only one video left: it is not the one that was chosen.
+            (AnalyzeResult::Video(_), Some(item)) if item > 1 => {
+                return Err(JobEnd::Failed(item_gone(row)));
+            }
+            (AnalyzeResult::Video(info), _) => info,
+            (AnalyzeResult::Playlist(list), Some(item)) => {
+                return save_item_info(inner, row, list, item).await;
+            }
+            (AnalyzeResult::Playlist(_), None) => {
                 return Err(JobEnd::Failed(UserError {
                     code: ErrorCode::Unsupported,
                     message: PLAYLIST_MESSAGE.to_owned(),
@@ -290,6 +308,54 @@ async fn run_analysis(
         log::warn!("download {}: analysis data not saved: {err}", row.id);
     }
     Ok(info.title)
+}
+
+/// `true` if the cookies saved for the site of `address` may be used for a download that the user
+/// asked for with `link`. An address found in the page may come from any of its frames: it gets
+/// the cookies only on the same site as the link.
+fn may_use_cookies(link: &str, address: &str) -> bool {
+    address == link || same_site(link, address)
+}
+
+fn item_gone(row: &DownloadRow) -> UserError {
+    UserError {
+        code: ErrorCode::Unsupported,
+        message: "This video is no longer on the page.".to_owned(),
+        detail: Some(row.url.clone()),
+    }
+}
+
+/// Data of the video number `item` of a page with several videos, from the analysis of the page.
+/// Returns its title.
+async fn save_item_info(
+    inner: &Inner,
+    row: &DownloadRow,
+    list: PlaylistInfo,
+    item: u32,
+) -> Result<String, JobEnd> {
+    let Some(entry) = list
+        .entries
+        .into_iter()
+        .find(|entry| marked_item(&entry.url).is_some_and(|(_, number)| number == item))
+    else {
+        return Err(JobEnd::Failed(item_gone(row)));
+    };
+    let title = entry
+        .title
+        .unwrap_or_else(|| format!("{} ({item})", list.title));
+    let update = MediaInfoUpdate {
+        extractor: Some(list.extractor),
+        media_id: Some(entry.id),
+        title: Some(title.clone()),
+        uploader: entry.uploader.or(list.uploader),
+        duration_s: entry.duration_s,
+        thumbnail_url: entry.thumbnail,
+        media_url: None,
+    };
+    if let Err(err) = inner.store.set_media_info(&row.id, &update).await {
+        log::warn!("download {}: analysis data not saved: {err}", row.id);
+    }
+    Ok(title)
 }
 
 /// Message when neither yt-dlp nor the automatic search finds the video.
@@ -326,7 +392,11 @@ async fn analyze_with_page(
     }) else {
         return (not_found(original), None);
     };
-    match analyze(&candidate.url, tools).await {
+    let mut tools = tools.clone();
+    if !may_use_cookies(url, &candidate.url) {
+        tools.cookies_dir = None;
+    }
+    match analyze(&candidate.url, &tools).await {
         Ok(Analysis {
             result: AnalyzeResult::Video(mut info),
             choices,
@@ -465,6 +535,29 @@ async fn request_intent(inner: &Inner, id: &DownloadId, intent: Intent) {
     }
 }
 
+/// [`parse_line`], except for the lines that yt-dlp prints only on stdout: on stderr it also writes
+/// text that comes from sites (warnings, error messages), which stays an ordinary stderr line.
+/// - `DVFILE` and `DVLIST` (`--print`): there they are not our final path nor the size of the list,
+///   and must neither delete files nor change the outcome.
+/// - `DVPROG` (`out` stream): it could falsify progress and phase.
+///
+/// `DVPP` instead comes from `to_screen`, which with `--print` (hence `--quiet`) writes to stderr:
+/// it stays accepted from there; at most it changes the displayed phase, not files or the outcome.
+fn classify_line(id: &DownloadId, text: &str, from_stderr: bool) -> ProgressLine {
+    let parsed = parse_line(text);
+    let stdout_only = match parsed {
+        ProgressLine::FinalPath(_) => "DVFILE",
+        ProgressLine::ListSize(_) => "DVLIST",
+        ProgressLine::Download(_) => "DVPROG",
+        ProgressLine::Postprocess(_) | ProgressLine::Other => return parsed,
+    };
+    if from_stderr {
+        log::warn!("download {id}: {stdout_only} line on stderr ignored");
+        return ProgressLine::Other;
+    }
+    parsed
+}
+
 /// Reads all yt-dlp lines until the streams close, then decides the outcome.
 async fn read_download(
     inner: &Inner,
@@ -482,6 +575,9 @@ async fn read_download(
     // `DVFILE` outside the download folder: the job fails and the file is deleted, unless it
     // already existed before the download was queued.
     let mut escaped_path: Option<PathBuf> = None;
+    // Videos at the address; the ones that the analysis told apart are complete on their own.
+    let mut videos = 1;
+    let is_item = marked_item(&row.url).is_some();
     // Queue time, not the time of this attempt: with `--continue` the `.part` (and thus the
     // creation date of the final file) may date back to an earlier attempt.
     let started = u64::try_from(row.created_at).map_or_else(
@@ -500,27 +596,12 @@ async fn read_download(
                 stall.as_mut().reset(Instant::now() + stall_timeout);
                 let from_stderr = matches!(line, OutputLine::Stderr(_));
                 let text = line.into_text();
-                let parsed = match parse_line(&text) {
-                    // `DVFILE` is printed only by `--print`, on stdout. On stderr yt-dlp also
-                    // writes text that comes from sites (warnings, error messages): there a
-                    // `DVFILE` line is not our final path and must neither delete files nor
-                    // change the outcome. It stays an ordinary stderr line.
-                    ProgressLine::FinalPath(_) if from_stderr => {
-                        log::warn!("download {id}: DVFILE line on stderr ignored");
-                        ProgressLine::Other
-                    }
-                    // Same for `DVPROG`: yt-dlp prints it on the `out` stream (stdout), and on
-                    // stderr it could falsify progress and phase. `DVPP` instead comes from
-                    // `to_screen`, which with `--print` (hence `--quiet`) writes to stderr: it
-                    // stays accepted from there; at most it changes the displayed phase, not
-                    // files or the outcome.
-                    ProgressLine::Download(_) if from_stderr => {
-                        log::warn!("download {id}: DVPROG line on stderr ignored");
-                        ProgressLine::Other
-                    }
-                    parsed => parsed,
-                };
+                let parsed = classify_line(id, &text, from_stderr);
                 match &parsed {
+                    ProgressLine::ListSize(Some(count)) if !is_item => videos = *count,
+                    ProgressLine::ListSize(None) if !is_item => {
+                        log::warn!("download {id}: first video of a list of unknown length");
+                    }
                     ProgressLine::FinalPath(path) => {
                         if is_within(&allowed_dir, Path::new(path)) {
                             final_path = Some(path.clone());
@@ -536,7 +617,7 @@ async fn read_download(
                         }
                     }
                     ProgressLine::Other if from_stderr => {
-                        log::debug!("yt-dlp [{id}]: {text}");
+                        log::debug!("yt-dlp [{id}]: {}", redact_urls(&text));
                         if stderr_tail.len() == MAX_STDERR_LINES {
                             stderr_tail.pop_front();
                         }
@@ -582,8 +663,12 @@ async fn read_download(
         Err(err) => JobEnd::Failed(process_error(&err)),
     };
     let end = match (end, &final_path) {
-        (JobEnd::Complete, Some(path)) => verify_output(inner, &row.request, path).await,
+        (JobEnd::Complete, Some(path)) => verify_output(inner, row, path, started).await,
         (end, _) => end,
+    };
+    let end = match end {
+        JobEnd::Complete if videos > 1 => JobEnd::Failed(truncated_list(videos)),
+        end => end,
     };
     let end = match escaped_path {
         Some(path) => reject_escaped(id, &path, started).await,
@@ -593,6 +678,20 @@ async fn read_download(
         .finish(inner, matches!(end, JobEnd::Complete))
         .await;
     end
+}
+
+/// The address turned out to be a list, of which only the first video was taken: a failure,
+/// otherwise the user would believe they have everything (the parts of one video are a list too).
+/// The file stays, and a retry does not download it again.
+fn truncated_list(videos: u32) -> UserError {
+    UserError {
+        code: ErrorCode::Unsupported,
+        message: format!(
+            "The link contains {videos} videos and only the first one was downloaded: use \
+             \"Analyze\" to choose the others."
+        ),
+        detail: None,
+    }
 }
 
 /// Error for a final file outside the download folder.
@@ -698,7 +797,15 @@ fn same_component(a: &std::ffi::OsStr, b: &std::ffi::OsStr) -> bool {
 /// Checks the final file with ffprobe: a blocking problem (unreadable file, missing stream,
 /// wrong container) becomes an `FfmpegFailed` error; warnings (cover, metadata) go only to the
 /// log. Without a configured `ffprobe` the download stays completed.
-async fn verify_output(inner: &Inner, request: &FormatRequest, path: &str) -> JobEnd {
+///
+/// A rejected file is deleted ([`discard_rejected`]); not if ffprobe could not judge it.
+async fn verify_output(
+    inner: &Inner,
+    row: &DownloadRow,
+    path: &str,
+    started: SystemTime,
+) -> JobEnd {
+    let id = &row.id;
     let Some(ffprobe) = &inner.config.ffprobe else {
         return JobEnd::Complete;
     };
@@ -711,7 +818,12 @@ async fn verify_output(inner: &Inner, request: &FormatRequest, path: &str) -> Jo
     };
     let report = match dv_media::probe(ffprobe, std::path::Path::new(path)).await {
         Ok(report) => report,
-        Err(err) => return failed(err.to_string()),
+        Err(err) => {
+            if matches!(err, ProbeError::Invalid(_) | ProbeError::NoStreams) {
+                discard_rejected(inner, id, path, started).await;
+            }
+            return failed(err.to_string());
+        }
     };
     let expect = dv_media::Expectations {
         metadata: inner.download_options().embed_metadata,
@@ -719,9 +831,19 @@ async fn verify_output(inner: &Inner, request: &FormatRequest, path: &str) -> Jo
         thumbnail: false,
         chapters: false,
     };
-    let problems = dv_media::verify(&report, request, &expect);
+    let problems = dv_media::verify(&report, &row.request, &expect);
     for problem in problems.iter().filter(|p| !p.is_blocking()) {
-        log::info!("verification of {path}: {}", problem.message());
+        // Silence may be a defect of the download; missing tags are not worth a warning.
+        let level = if *problem == dv_media::Problem::NoSound {
+            log::Level::Warn
+        } else {
+            log::Level::Info
+        };
+        log::log!(
+            level,
+            "download {id}: verification of {path}: {}",
+            problem.message()
+        );
     }
     let blocking: Vec<String> = problems
         .iter()
@@ -731,7 +853,26 @@ async fn verify_output(inner: &Inner, request: &FormatRequest, path: &str) -> Jo
     if blocking.is_empty() {
         JobEnd::Complete
     } else {
+        discard_rejected(inner, id, path, started).await;
         failed(blocking.join("; "))
+    }
+}
+
+/// Deletes a file rejected by the verification: yt-dlp does not download again a final file that
+/// exists, so every retry would find the same one. A file that was there before the download, or
+/// that belongs to another one, is not ours: it stays, and so does the path in the row.
+async fn discard_rejected(inner: &Inner, id: &DownloadId, path: &str, started: SystemTime) {
+    let file = Path::new(path);
+    let of_another = inner.store.is_output_of_another(id, path).await;
+    if !matches!(of_another, Ok(false)) || created_before(file, started).await {
+        log::warn!("download {id}: rejected file {path} not created by this download, kept");
+        return;
+    }
+    fsutil::remove_file(file).await;
+    if matches!(tokio::fs::try_exists(file).await, Ok(false))
+        && let Err(err) = inner.store.clear_output_path(id).await
+    {
+        log::warn!("download {id}: final path not cleared: {err}");
     }
 }
 
@@ -805,8 +946,8 @@ struct Outcome {
 /// Decides the outcome from how the work ended and from the recorded intent.
 ///
 /// - Process exited on its own successfully: `Complete`, the intent is discarded.
-/// - Natural failure: `Fail`. If the user cancelled in the meantime, `Cancel` follows (the user
-///   no longer wants the download: no retry); if they paused it stays `Error`, but without
+/// - Natural failure: `Fail`. If the user cancelled in the meantime, only `Cancel` (they no longer
+///   want the download, and an error would be notified); if they paused it stays `Error`, but without
 ///   automatic retry (the user asked to stop it).
 /// - Work interrupted by us: the intent applies (`Stall` → network `Fail`, retryable).
 fn decide(end: JobEnd, intent: Option<Intent>, stall: impl FnOnce() -> UserError) -> Outcome {
@@ -817,13 +958,7 @@ fn decide(end: JobEnd, intent: Option<Intent>, stall: impl FnOnce() -> UserError
     match end {
         JobEnd::Complete => one(DownloadEvent::Complete, None, false),
         JobEnd::Failed(error) => match intent {
-            Some(Intent::Cancel) => Outcome {
-                events: vec![
-                    (DownloadEvent::Fail, Some(error)),
-                    (DownloadEvent::Cancel, None),
-                ],
-                auto_retry: false,
-            },
+            Some(Intent::Cancel) => one(DownloadEvent::Cancel, None, false),
             Some(Intent::Pause) => one(DownloadEvent::Fail, Some(error), false),
             Some(Intent::Stall) | None => one(DownloadEvent::Fail, Some(error), true),
         },
@@ -1027,14 +1162,7 @@ mod tests {
             Some(Intent::Cancel),
             stall,
         );
-        assert_eq!(
-            events(&outcome),
-            [DownloadEvent::Fail, DownloadEvent::Cancel]
-        );
-        assert_eq!(
-            outcome.events[0].1.as_ref().map(|e| e.code),
-            Some(ErrorCode::Network)
-        );
+        assert_eq!(events(&outcome), [DownloadEvent::Cancel]);
         assert!(!outcome.auto_retry);
     }
 

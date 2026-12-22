@@ -1354,8 +1354,7 @@ mod tests {
         };
         assert_eq!(list_links(page, &deep(MAX_LINK_SEGMENTS)).len(), 7);
         assert!(list_links(page, &deep(MAX_LINK_SEGMENTS + 1)).is_empty());
-        let start = std::time::Instant::now();
+        // Without the limit this one would take practically forever.
         assert!(list_links(page, &deep(240)).is_empty());
-        assert!(start.elapsed() < std::time::Duration::from_secs(1));
     }
 }

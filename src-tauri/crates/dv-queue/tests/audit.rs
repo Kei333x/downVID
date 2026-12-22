@@ -420,3 +420,172 @@ async fn preexisting_file_outside_the_folder_is_not_deleted() {
     h.sink.assert_valid_sequences(&from_queued());
     queue.shutdown().await;
 }
+
+/// ffmpeg and ffprobe, not in git (`scripts/fetch-sidecars.ps1`): without them the tests on the
+/// verification of the final file check nothing.
+fn ffmpeg_tools() -> Option<(PathBuf, PathBuf)> {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../binaries/ffmpeg");
+    let tools = (dir.join("ffmpeg.exe"), dir.join("ffprobe.exe"));
+    (tools.0.is_file() && tools.1.is_file()).then_some(tools)
+}
+
+/// yt-dlp does not download again a final file that exists: a rejected one left in place would
+/// make every retry fail.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rejected_file_is_deleted_so_that_retry_can_succeed() {
+    let Some((ffmpeg, ffprobe)) = ffmpeg_tools() else {
+        return;
+    };
+    let h = Harness::new("rejected", &[("FAKE_YTDLP_KEEP_EXISTING", "1")]).await;
+    let mut config = h.config();
+    config.ffprobe = Some(ffprobe);
+    let queue = h.start(config).await;
+    let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+
+    h.sink.wait_status(&id, S::Error).await;
+    let file = h.output.join("Fake Video [fake0001].mp4");
+    assert!(!file.exists(), "rejected file left in place");
+    let row = h.row(&id).await;
+    assert_eq!(row.error.map(|e| e.code), Some(ErrorCode::FfmpegFailed));
+    assert_eq!(row.output_path, None);
+
+    let clip = h.root.join("clip.mp4");
+    common::make_silent_clip(&ffmpeg, &clip);
+    h.set_fake(&[
+        ("FAKE_YTDLP_KEEP_EXISTING", "1"),
+        ("FAKE_YTDLP_CONTENT", &clip.display().to_string()),
+    ]);
+    queue.retry(&id).await.unwrap();
+    h.sink.wait_status(&id, S::Done).await;
+    assert_eq!(
+        h.row(&id).await.output_path,
+        Some(file.display().to_string())
+    );
+    h.sink.assert_valid_sequences(&from_queued());
+    queue.shutdown().await;
+}
+
+/// A rejected file is deleted only if this download created it: not one that was there before, nor
+/// one that belongs to another completed download.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn rejected_file_of_someone_else_is_kept() {
+    let Some((_, ffprobe)) = ffmpeg_tools() else {
+        return;
+    };
+    let h = Harness::new("rejected-other", &[("FAKE_YTDLP_KEEP_EXISTING", "1")]).await;
+    let file = h.output.join("Fake Video [fake0001].mp4");
+    let path = Some(file.display().to_string());
+
+    // Completed by another download, a moment ago (no verification configured).
+    let queue = h.start(h.config()).await;
+    let first = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    h.sink.wait_status(&first, S::Done).await;
+    queue.shutdown().await;
+    let mut config = h.config();
+    config.ffprobe = Some(ffprobe);
+    let queue = h.start(config).await;
+    let second = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    h.sink.wait_status(&second, S::Error).await;
+    assert!(file.exists(), "file of another download deleted");
+
+    // Older than the download, with no other row that refers to it.
+    queue.remove(&first, false).await.unwrap();
+    make_old(&file);
+    let third = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    h.sink.wait_status(&third, S::Error).await;
+    assert!(file.exists(), "file older than the download deleted");
+    assert_eq!(h.row(&third).await.output_path, path);
+    h.sink.assert_valid_sequences(&from_queued());
+    queue.shutdown().await;
+}
+
+/// ffprobe that cannot run says nothing about the file: it is not deleted.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn unverified_file_is_kept() {
+    let h = Harness::new("unverified", &[]).await;
+    let mut config = h.config();
+    config.ffprobe = Some(h.root.join("ffprobe-nonexistent.exe"));
+    let queue = h.start(config).await;
+    let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    h.sink.wait_status(&id, S::Error).await;
+    let path = h.row(&id).await.output_path.expect("path kept");
+    assert!(Path::new(&path).exists());
+    h.sink.assert_valid_sequences(&from_queued());
+    queue.shutdown().await;
+}
+
+/// Only the first video of an address that turns out to be a list is downloaded: it must not look
+/// like a complete download. The file stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn only_the_first_video_of_a_list_is_not_a_success() {
+    let h = Harness::new("truncated", &[("FAKE_YTDLP_LIST_COUNT", "3")]).await;
+    let mut config = h.config();
+    config.retry_delay = dv_core::state::auto_retry_delay;
+    let queue = h.start(config).await;
+    let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    h.sink.wait_status(&id, S::Error).await;
+    let row = h.row(&id).await;
+    let error = row.error.expect("error");
+    assert_eq!(error.code, ErrorCode::Unsupported);
+    assert!(error.message.contains("3 videos"), "{}", error.message);
+    assert!(Path::new(&row.output_path.expect("path kept")).exists());
+    assert!(
+        h.sink
+            .with(|log| log.statuses.iter().all(|e| !e.will_retry))
+    );
+
+    // The analysis has already told these apart.
+    let mut item = h.new_download(true);
+    item.url.push_str("#downvid-item=1");
+    let item = queue.enqueue(item).await.unwrap().id;
+    h.sink.wait_status(&item, S::Done).await;
+    // A list of one video is complete.
+    h.set_fake(&[("FAKE_YTDLP_LIST_COUNT", "1")]);
+    let single = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    h.sink.wait_status(&single, S::Done).await;
+    h.sink.assert_valid_sequences(&from_queued());
+    queue.shutdown().await;
+}
+
+/// A video chosen among those of one page, without a title: the analysis of the page gives the
+/// list again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn untitled_video_of_a_page_takes_its_data_from_the_list() {
+    const PAGE: &str = "https://posts.example/p/1";
+    let h = Harness::new(
+        "page-item",
+        &[
+            ("FAKE_YTDLP_ANALYZE", "page"),
+            ("FAKE_YTDLP_LIST_COUNT", "2"),
+        ],
+    )
+    .await;
+    let mut config = h.config();
+    config.max_concurrent = 1;
+    let queue = h.start(config).await;
+    for (item, title, media_id) in [(1, "Post (1)", "clip-1"), (2, "Second clip", "clip-2")] {
+        let mut new = h.new_download(false);
+        new.url = format!("{PAGE}#downvid-item={item}");
+        let id = queue.enqueue(new).await.unwrap().id;
+        h.sink.wait_status(&id, S::Done).await;
+        let row = h.row(&id).await;
+        assert_eq!(row.title.as_deref(), Some(title));
+        assert_eq!(row.media_id.as_deref(), Some(media_id));
+    }
+    // The marker never reaches the site.
+    let urls = std::fs::read_to_string(h.state.join("urls")).unwrap();
+    let expected = format!("analyze {PAGE}\ndownload {PAGE}\n").repeat(2);
+    assert_eq!(urls, expected);
+
+    // An item that is no longer there, and a page nobody has chosen from.
+    for url in [format!("{PAGE}#downvid-item=9"), PAGE.to_owned()] {
+        let mut new = h.new_download(false);
+        new.url = url;
+        let id = queue.enqueue(new).await.unwrap().id;
+        h.sink.wait_status(&id, S::Error).await;
+        let error = h.row(&id).await.error.expect("error");
+        assert_eq!(error.code, ErrorCode::Unsupported);
+    }
+    h.sink.assert_valid_sequences(&from_queued());
+    queue.shutdown().await;
+}

@@ -683,6 +683,147 @@ async fn corrupt_row_does_not_block_list_or_next_queued() {
     assert_eq!(queued_ids, [first.id, third.id]);
 }
 
+#[tokio::test]
+async fn corrupt_row_does_not_cut_the_list_short() {
+    let store = store().await;
+    let mut readable = Vec::new();
+    for _ in 0..3 {
+        readable.push(add(&store, "u", 0, 1).await.id);
+    }
+    corrupt(&store, "request", "{not json").await;
+    // A page (the newest rows but one) made only of unreadable rows.
+    corrupt(&store, "request", "{not json").await;
+    for _ in 0..2 {
+        readable.push(add(&store, "u", 0, 1).await.id);
+    }
+
+    let mut listed = Vec::new();
+    let mut cursor = None;
+    for _ in 0..10 {
+        let page = store
+            .list_downloads(DownloadFilter::All, cursor.as_ref(), 2)
+            .await
+            .expect("page");
+        listed.extend(page.items.into_iter().map(|row| row.id));
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+    assert_eq!(cursor, None, "the pages end");
+    readable.reverse();
+    assert_eq!(listed, readable);
+}
+
+#[tokio::test]
+async fn unreadable_head_of_the_queue_does_not_block_the_rest() {
+    let store = store().await;
+    // More than one batch of the search for readable rows.
+    for _ in 0..250 {
+        corrupt(&store, "request", "{not json").await;
+    }
+    let first = add(&store, "a", 0, 2).await.id;
+    corrupt(&store, "request", "{not json").await;
+    let second = add(&store, "b", 0, 3).await.id;
+    let third = add(&store, "c", 0, 4).await.id;
+
+    let ids = |rows: Vec<DownloadRow>| rows.into_iter().map(|r| r.id).collect::<Vec<_>>();
+    let one = store.next_queued(1).await.expect("next_queued");
+    assert_eq!(ids(one), std::slice::from_ref(&first));
+    let two = store.next_queued(2).await.expect("next_queued");
+    assert_eq!(ids(two), [first.clone(), second.clone()]);
+    let all = store.next_queued(50).await.expect("next_queued");
+    assert_eq!(ids(all), [first, second, third]);
+    assert!(store.next_queued(0).await.expect("none").is_empty());
+}
+
+#[tokio::test]
+async fn bulk_pause_and_resume_equal_the_single_statements() {
+    let store = store().await;
+    let error = UserError {
+        code: ErrorCode::Network,
+        message: "m".to_owned(),
+        detail: Some("d".to_owned()),
+    };
+    // Two identical rows for each starting state: one goes through the single statements.
+    for (from, to) in [
+        (DownloadStatus::Queued, DownloadStatus::Paused),
+        (DownloadStatus::Paused, DownloadStatus::Queued),
+    ] {
+        let mut pair = Vec::new();
+        for _ in 0..2 {
+            let id = add(&store, "u", 3, 1).await.id;
+            store
+                .set_status(&id, DownloadStatus::Error, Some(&error), 5)
+                .await
+                .expect("error");
+            store.increment_attempts(&id).await.expect("attempts");
+            store
+                .set_progress(&progress(&id, 0.5))
+                .await
+                .expect("progress");
+            sqlx::query("UPDATE downloads SET status = ? WHERE id = ?")
+                .bind(from.as_str())
+                .bind(&id.0)
+                .execute(&store.pool)
+                .await
+                .expect("starting state");
+            pair.push(id);
+        }
+        let skip = std::slice::from_ref(&pair[0]);
+        let changed = if to == DownloadStatus::Paused {
+            store.pause_queued(skip).await.expect("pause")
+        } else {
+            store.reset_attempts(&pair[0]).await.expect("reset");
+            store.resume_paused(skip).await.expect("resume")
+        };
+        assert_eq!(changed, pair[1..]);
+        store
+            .set_status(&pair[0], to, None, 9)
+            .await
+            .expect("single");
+        let mut single = store
+            .get_download(&pair[0])
+            .await
+            .expect("get")
+            .expect("row");
+        let bulk = store
+            .get_download(&pair[1])
+            .await
+            .expect("get")
+            .expect("row");
+        single.id = bulk.id.clone();
+        assert_eq!(bulk, single);
+        for id in &pair {
+            store.delete_download(id).await.expect("delete");
+        }
+    }
+}
+
+#[tokio::test]
+async fn take_setting_deletes_even_an_unreadable_value() {
+    let store = store().await;
+    store.set_setting("k", &"text").await.expect("set");
+    assert!(store.take_setting::<Vec<u8>>("k").await.is_err());
+    assert_eq!(store.take_setting::<String>("k").await.expect("take"), None);
+}
+
+#[tokio::test]
+async fn output_of_another_download_is_recognised() {
+    let store = store().await;
+    let a = add(&store, "a", 0, 1).await.id;
+    let b = add(&store, "b", 0, 1).await.id;
+    store
+        .set_output_path(&a, r"C:\Video\x.mp4")
+        .await
+        .expect("set");
+    let of_another = |id, path| store.is_output_of_another(id, path);
+    assert!(of_another(&b, r"c:\video\X.mp4").await.expect("query"));
+    assert!(!of_another(&a, r"C:\Video\x.mp4").await.expect("query"));
+    store.clear_output_path(&a).await.expect("clear");
+    assert!(!of_another(&b, r"C:\Video\x.mp4").await.expect("query"));
+}
+
 fn subtitles_request() -> SubtitleRequest {
     SubtitleRequest {
         languages: vec!["it".to_owned(), "en".to_owned()],

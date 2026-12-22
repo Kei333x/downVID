@@ -146,10 +146,11 @@ async fn download_receives_a_copy_inside_the_job_folder() {
     );
     assert_eq!(std::fs::read(&original).unwrap(), sealed);
     // The analysis copy was deleted.
-    let copies = std::fs::read_dir(h.root.join("cookie-copies"))
+    let left: Vec<_> = std::fs::read_dir(h.root.join("cookie-copies"))
         .unwrap()
-        .count();
-    assert_eq!(copies, 0);
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left, ["runtime"], "only the folder for yt-dlp's own files");
     assert_eq!(h.analyses(), 1);
     h.wait_temp_removed(&id).await;
     h.sink.assert_valid_sequences(&from_queued());

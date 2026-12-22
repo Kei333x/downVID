@@ -58,7 +58,7 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
 | `dv-media` | Runs ffprobe to verify finished files. |
 | `dv-queue` | The download queue: scheduling, concurrency limits, retries, pause and resume. |
 | `dv-store` | SQLite persistence (history, queue state, subscriptions). |
-| `dv-subs` | Channel subscriptions and their periodic checks. |
+| `dv-subs` | Subscriptions and their periodic checks: the latest 15 items of a YouTube channel, the whole of any other list. |
 | `dv-sidecar` | Locating the helper executables, checking their versions and updating yt-dlp. |
 | `dv-auth` | Sign-in cookies: stored encrypted, exported to a temporary file for yt-dlp only while an analysis, a download or a subscription check needs them. The sign-in window they are read from is in `src-tauri/src/auth.rs`. |
 
@@ -71,7 +71,7 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
    media files its player requests, or its links when the page is a list of videos. What the page reports is
    untrusted: only `http(s)` addresses outside this computer and the local network (unless the page itself is in it) are
    passed on to yt-dlp, a "video" must have the extension of a media file, and it gets the user's cookies only if it is on the
-   same site as the page. The check looks at the address: redirects and DNS answers are not covered.
+   same site as the link the user gave. The check looks at the address: redirects and DNS answers are not covered.
 3. The user picks quality and format, and the choice is turned into a yt-dlp format selector. With Smart Mode
    the saved preset is applied and the link is queued directly, without the dialog.
 4. `dv-queue` schedules the job, starts yt-dlp inside a Windows Job Object so that no helper process

@@ -17,7 +17,7 @@
 //!   scheduler). In any case, whoever removes an entry from the map, inside the control lock,
 //!   writes its state.
 //! - **Outcome** (`job::decide`): a process that exited on its own gives the natural outcome;
-//!   but if it fails while the user has cancelled, `Cancel` follows, and if the user has paused
+//!   but if it fails while the user has cancelled it is `Canceled`, and if the user has paused
 //!   it stays `Error` without automatic retry. A process terminated by us after printing
 //!   `DVFILE` (yt-dlp's last step, final file already in place) counts as completed.
 //!
@@ -29,6 +29,8 @@
 mod fsutil;
 mod intent;
 mod job;
+mod leftovers;
+mod redact;
 #[cfg(test)]
 mod tests;
 
@@ -41,10 +43,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use dv_core::settings::DEFAULT_FILENAME_TEMPLATE;
 use dv_core::state::{DownloadEvent, InvalidTransition, auto_retry_delay, transition};
 use dv_core::{
-    DownloadFilter, DownloadId, DownloadProgress, DownloadRow, DownloadStatus, ErrorCode,
-    NewDownload, UserError,
+    DownloadId, DownloadProgress, DownloadRow, DownloadStatus, ErrorCode, NewDownload, UserError,
 };
 use dv_extractor::analyze::AnalyzeTools;
 pub use dv_extractor::capture::{CaptureNeed, CaptureReport};
@@ -72,6 +74,9 @@ pub trait EventSink: Send + Sync + 'static {
         error: Option<&UserError>,
         will_retry: bool,
     );
+    /// The automatic retry announced by the last `status` of a failed download was cancelled by
+    /// [`Queue::pause_all`]: the error is now final. The state does not change.
+    fn given_up(&self, _id: &DownloadId, _error: &UserError) {}
     fn progress(&self, progress: &DownloadProgress);
 }
 
@@ -162,13 +167,18 @@ impl DownloadOptions {
 }
 
 impl QueueConfig {
+    /// Folder for the temporary files of yt-dlp that do not belong to a job.
+    fn tools_temp_dir(&self) -> &Path {
+        self.tools.temp_dir.as_deref().unwrap_or(&self.temp_root)
+    }
+
     /// Default configuration with the given folders and binaries.
     pub fn new(temp_root: impl Into<PathBuf>, tools: AnalyzeTools) -> Self {
         Self {
             max_concurrent: 3,
             resume_on_start: false,
             temp_root: temp_root.into(),
-            filename_template: "%(title)s [%(id)s].%(ext)s".to_owned(),
+            filename_template: DEFAULT_FILENAME_TEMPLATE.to_owned(),
             embed_metadata: true,
             embed_thumbnail: true,
             embed_chapters: true,
@@ -220,6 +230,8 @@ impl fmt::Debug for Queue {
 enum SinkEvent {
     Added(Box<DownloadRow>),
     Removed(DownloadId),
+    /// See [`EventSink::given_up`].
+    GivenUp(DownloadId, UserError),
     /// Id, new state, error and whether an automatic retry has already been scheduled.
     Status(DownloadId, DownloadStatus, Option<UserError>, bool),
     Progress(DownloadProgress),
@@ -298,6 +310,9 @@ struct Inner {
     scheduler: std::sync::Mutex<Option<JoinHandle<()>>>,
 }
 
+/// Setting with the ids of the downloads that the last `shutdown` paused on its own.
+const INTERRUPTED_KEY: &str = "queue.interrupted";
+
 /// Current time in Unix milliseconds.
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -311,7 +326,8 @@ async fn wait_closed(done: &mut watch::Receiver<()>) {
 }
 
 impl Queue {
-    /// Realigns jobs left running (`recover_after_restart`) and starts the scheduler.
+    /// Realigns jobs left running (`recover_after_restart`) and those that `shutdown` paused,
+    /// cleans the temporary folder and starts the scheduler.
     pub async fn start(
         store: Store,
         config: QueueConfig,
@@ -321,7 +337,27 @@ impl Queue {
         if recovered > 0 {
             log::info!("{recovered} downloads interrupted at restart realigned");
         }
+        // Always taken: the list is about the last exit only.
+        match store.take_setting::<Vec<DownloadId>>(INTERRUPTED_KEY).await {
+            Ok(Some(ids)) if config.resume_on_start => {
+                let resumed = store.requeue_paused(&ids).await?;
+                log::info!("{resumed} downloads interrupted by the last exit resumed");
+            }
+            Ok(_) => {}
+            Err(err) => log::warn!("downloads interrupted by the last exit not read: {err}"),
+        }
         tokio::fs::create_dir_all(&config.temp_root).await?;
+        // Listed before any process starts, deleted in the background: gigabytes of partial files
+        // must not delay the start. Nobody creates these folders again (see `leftovers`).
+        let leftovers = leftovers::find(&store, &config).await;
+        if !leftovers.is_empty() {
+            log::info!("{} leftover temporary folders to delete", leftovers.len());
+            tokio::spawn(async move {
+                for dir in leftovers {
+                    fsutil::remove_dir(&dir).await;
+                }
+            });
+        }
 
         let (events, receiver) = mpsc::unbounded_channel();
         let wake = Arc::new(Notify::new());
@@ -423,57 +459,52 @@ impl Queue {
     }
 
     /// Pauses queued and running downloads, and cancels pending automatic retries: downloads
-    /// in error stay `Error` (they resume with `retry`).
+    /// in error stay `Error` (they resume with `retry`) and are reported with
+    /// [`EventSink::given_up`].
     pub async fn pause_all(&self) -> Result<(), QueueError> {
         let mut control = self.inner.lock_open().await?;
         // Under the same control lock as `fire_retry`: an already expired timer waiting for the
         // lock no longer finds its own entry and does not put the row back in the queue.
-        for (_, timer) in control.timers.drain() {
+        let mut given_up = Vec::with_capacity(control.timers.len());
+        for (id, timer) in control.timers.drain() {
             timer.handle.abort();
+            given_up.push(id);
         }
+        given_up.sort_unstable();
         for (id, job) in &control.active {
             job.request(id, Intent::Pause);
         }
-        let queued = self.inner.store.next_queued(u32::MAX).await?;
-        for row in queued {
-            if control.active.contains_key(&row.id) {
-                continue;
+        for id in given_up {
+            match self.inner.store.get_download(&id).await {
+                Ok(Some(DownloadRow {
+                    status: DownloadStatus::Error,
+                    error: Some(error),
+                    ..
+                })) => self.inner.emit(SinkEvent::GivenUp(id, error)),
+                Ok(_) => {}
+                Err(err) => log::warn!("download {id}: cancelled retry not reported: {err}"),
             }
-            self.inner
-                .apply_idle(&mut control, &row.id, DownloadEvent::Pause)
-                .await?;
+        }
+        let active: Vec<DownloadId> = control.active.keys().cloned().collect();
+        for id in self.inner.store.pause_queued(&active).await? {
+            let paused = SinkEvent::Status(id, DownloadStatus::Paused, None, false);
+            self.inner.emit(paused);
         }
         Ok(())
     }
 
     /// Resumes paused downloads (those in error require `retry`).
     pub async fn resume_all(&self) -> Result<(), QueueError> {
-        const PAGE: u32 = 200;
         let mut control = self.inner.lock_open().await?;
-        let mut paused = Vec::new();
-        let mut cursor = None;
-        loop {
-            let page = self
-                .inner
-                .store
-                .list_downloads(DownloadFilter::Active, cursor.as_ref(), PAGE)
-                .await?;
-            paused.extend(
-                page.items
-                    .into_iter()
-                    .filter(|row| row.status == DownloadStatus::Paused)
-                    .map(|row| row.id),
-            );
-            match page.next_cursor {
-                Some(next) => cursor = Some(next),
-                None => break,
-            }
+        let active: Vec<DownloadId> = control.active.keys().cloned().collect();
+        let resumed = self.inner.store.resume_paused(&active).await?;
+        if !resumed.is_empty() {
+            self.inner.wake.notify_one();
         }
-        // Oldest to newest, so the queue order stays the insertion order.
-        for id in paused.iter().rev() {
-            self.inner
-                .apply_idle(&mut control, id, DownloadEvent::Resume)
-                .await?;
+        for id in resumed {
+            control.cancel_timer(&id);
+            let queued = SinkEvent::Status(id, DownloadStatus::Queued, None, false);
+            self.inner.emit(queued);
         }
         Ok(())
     }
@@ -541,6 +572,7 @@ impl Queue {
     pub async fn shutdown(&self) {
         let inner = &self.inner;
         // (1) and (2): shutdown flag, timers cancelled, active jobs paused.
+        let mut interrupted: Vec<DownloadId> = Vec::new();
         let waits: Vec<watch::Receiver<()>> = {
             let mut control = inner.control.lock().await;
             control.shutting_down = true;
@@ -551,12 +583,23 @@ impl Queue {
                 .active
                 .iter()
                 .map(|(id, job)| {
+                    // Not those that the user has just paused or canceled.
+                    if matches!(*job.intent.borrow(), None | Some(Intent::Stall)) {
+                        interrupted.push(id.clone());
+                    }
                     job.request(id, Intent::Pause);
                     job.done.clone()
                 })
                 .collect()
         };
         inner.wake.notify_one();
+        // For the next `start`, which resumes only the ones that end up paused. Before waiting:
+        // the system may not leave the app the time to finish.
+        if !interrupted.is_empty()
+            && let Err(err) = inner.store.set_setting(INTERRUPTED_KEY, &interrupted).await
+        {
+            log::warn!("interrupted downloads not recorded: {err}");
+        }
 
         // (3): wait for the tasks to end, at most `shutdown_grace`.
         let deadline = tokio::time::Instant::now() + inner.config.shutdown_grace;
@@ -630,6 +673,7 @@ impl Inner {
     fn tools(&self, options: &DownloadOptions) -> AnalyzeTools {
         AnalyzeTools {
             proxy: options.proxy.clone(),
+            temp_dir: Some(self.config.tools_temp_dir().to_owned()),
             ..self.config.tools.clone()
         }
     }
@@ -907,6 +951,7 @@ async fn dispatch(mut receiver: mpsc::UnboundedReceiver<SinkEvent>, sink: Arc<dy
             SinkEvent::Status(id, status, error, will_retry) => {
                 sink.status(&id, status, error.as_ref(), will_retry);
             }
+            SinkEvent::GivenUp(id, error) => sink.given_up(&id, &error),
             SinkEvent::Progress(progress) => sink.progress(&progress),
             SinkEvent::Flush(done) => {
                 let _ = done.send(());

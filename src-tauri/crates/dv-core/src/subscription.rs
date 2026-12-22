@@ -27,7 +27,7 @@ impl std::fmt::Display for SubscriptionId {
 pub const MIN_CHECK_MINUTES: u32 = 15;
 pub const MAX_CHECK_MINUTES: u32 = 7 * 24 * 60;
 
-/// Most recent items read at each check (`--playlist-end`).
+/// Most recent items read at each check of a channel (`--playlist-end`); a playlist is read whole.
 pub const CHECK_WINDOW: u32 = 15;
 
 /// Data to create a subscription.
@@ -93,17 +93,21 @@ pub struct FeedItem {
     pub url: String,
     pub title: Option<String>,
     pub duration_s: Option<f64>,
-    /// `is_live`, or `live_status` in progress/scheduled.
+    /// Live stream in progress.
     pub live: bool,
+    /// Scheduled: a premiere or a live stream that has not started.
+    pub upcoming: bool,
 }
 
 /// Decides which items of a check get queued (pure function).
 ///
-/// `items` is in the site's order (most recent first). `seen(id)` tells whether the id is already
+/// `items` is ordered from the most recent. `seen(id)` tells whether the id is already
 /// recorded. On the first check (`first_check`) only the `download_latest` most recent items are
 /// queued (after the filters); on later checks, all unseen ones. Returns the items to queue,
 /// oldest first (so the queue order follows publication order). Items dropped by the filters
-/// are not queued but must still be recorded as seen by the caller (it does so for all `items`).
+/// are not queued but must still be recorded as seen by the caller. Upcoming items are the
+/// exception: they cannot be downloaded yet, so they are never queued, and the caller must not
+/// record them, or they would be lost once published.
 pub fn select_new(
     items: &[FeedItem],
     seen: impl Fn(&str) -> bool,
@@ -113,7 +117,9 @@ pub fn select_new(
     skip_live: bool,
 ) -> Vec<&FeedItem> {
     let is_short = |item: &FeedItem| item.duration_s.is_some_and(|d| d > 0.0 && d <= 60.0);
-    let keep = |item: &&FeedItem| !((skip_live && item.live) || (skip_shorts && is_short(item)));
+    let keep = |item: &&FeedItem| {
+        !(item.upcoming || (skip_live && item.live) || (skip_shorts && is_short(item)))
+    };
     let mut chosen: Vec<&FeedItem> = if first_check {
         items
             .iter()
@@ -169,6 +175,7 @@ mod tests {
             title: None,
             duration_s: duration,
             live,
+            upcoming: false,
         }
     }
 
@@ -235,6 +242,23 @@ mod tests {
             ids(&select_new(&items, |_| false, true, 1, true, true)),
             ["long"]
         );
+    }
+
+    #[test]
+    fn upcoming_items_are_never_chosen() {
+        let items = [
+            FeedItem {
+                upcoming: true,
+                ..item("premiere", None, false)
+            },
+            item("a", None, false),
+        ];
+        for first_check in [true, false] {
+            assert_eq!(
+                ids(&select_new(&items, |_| false, first_check, 1, false, false)),
+                ["a"]
+            );
+        }
     }
 
     #[test]

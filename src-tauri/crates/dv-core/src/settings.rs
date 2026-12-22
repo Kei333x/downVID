@@ -88,10 +88,11 @@ pub struct Settings {
 /// Maximum number of concurrent downloads allowed.
 pub const MAX_CONCURRENT: u32 = 10;
 
-/// Default filename template. The title is limited to 120 bytes: a file name cannot exceed 255
-/// characters and, where Windows has no long paths, the whole path (also that of the partial files
-/// in the job folder) cannot exceed 260. The id is never cut.
-pub const DEFAULT_FILENAME_TEMPLATE: &str = "%(title).120B [%(id)s].%(ext)s";
+/// Default filename template. The title is limited to 100 characters (not bytes: yt-dlp fails when
+/// it has to cut to bytes a title with half an emoji): a file name cannot exceed 255 characters
+/// and, where Windows has no long paths, the whole path (also that of the partial files in the job
+/// folder) cannot exceed 260. The id is never cut.
+pub const DEFAULT_FILENAME_TEMPLATE: &str = "%(title).100s [%(id)s].%(ext)s";
 
 /// Default of earlier versions, without the limit. Settings are saved in full, so whoever never
 /// changed the template has this text saved.
@@ -344,7 +345,7 @@ mod tests {
                 .filename_template
         };
         let current = Settings::default().filename_template;
-        assert!(current.contains("%(title).120B") && current.contains("[%(id)s]"));
+        assert!(current.contains("%(title).100s") && current.contains("[%(id)s]"));
         assert!(template_problem(&current).is_none());
         assert_eq!(load("%(title)s [%(id)s].%(ext)s"), current);
         assert_eq!(load(&current), current);

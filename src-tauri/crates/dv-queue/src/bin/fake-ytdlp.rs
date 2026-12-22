@@ -18,8 +18,8 @@
 //! - `FAKE_YTDLP_FAIL_LINES` (0): `DVPROG` lines printed before the error.
 //! - `FAKE_YTDLP_EXIT_AFTER_MS`: with `ok`/`slow`, one line and then a successful exit after
 //!   this time from the start.
-//! - `FAKE_YTDLP_ANALYZE`: `video` (default, `yt_basic.json`) or `playlist`
-//!   (`yt_playlist_small.json`).
+//! - `FAKE_YTDLP_ANALYZE`: `video` (default, `yt_basic.json`), `playlist`
+//!   (`yt_playlist_small.json`) or `page` (one page with two videos, the first without a title).
 //! - `FAKE_YTDLP_ANALYZE_MS` (0): analysis delay.
 //! - `FAKE_YTDLP_UNSUPPORTED`: the analysis of a URL containing this text fails with the real
 //!   "Unsupported URL" error (unsupported site).
@@ -32,6 +32,10 @@
 //!   like a template field that evaluates to `..`); defaults to the video name.
 //! - `FAKE_YTDLP_KEEP_EXISTING`: with any value, if the final file already exists it is not
 //!   rewritten and `DVFILE` is still printed (like yt-dlp with "has already been downloaded").
+//! - `FAKE_YTDLP_CONTENT`: path of a file whose content becomes the final file (default: a short
+//!   text, which is not a media file).
+//! - `FAKE_YTDLP_LIST_COUNT`: number of items of the list the address turned out to be, printed
+//!   on the `DVLIST` line (default 0: not a list, or of unknown length).
 //! - `FAKE_YTDLP_STDERR`: lines (separated by `|`) printed on stderr at the start of the
 //!   download, in every scenario, followed by a pause of `FAKE_YTDLP_STEP_MS`: text that on
 //!   stderr can come from sites.
@@ -46,6 +50,9 @@
 //! - `completed`: one PID for each download that finished on its own successfully, written
 //!   after `DVFILE`;
 //! - `urls`: one `analyze|download <url>` line per invocation (the URL after `--`);
+//! - `temps`: one `analyze|download <exists> <TEMP> <TMP>` line per invocation (separated by tabs;
+//!   `exists`: the `TEMP` folder was there at the start);
+//! - `analyze_cookies`: one URL per line, the analyses that received `--cookies`;
 //! - `cookies_args`: one path per line, the `--cookies` value of each download that receives
 //!   it; `cookies_seen`: content of that file at the start of the last download.
 //!
@@ -86,6 +93,10 @@ fn main() -> ExitCode {
     {
         let kind = if analyze { "analyze" } else { "download" };
         let _ = writeln!(urls, "{kind} {url}");
+        record_environment(dir, kind);
+        if analyze && cookies_arg(&args).is_some() {
+            append_line(&dir.join("analyze_cookies"), &url);
+        }
     }
 
     let unsupported = config
@@ -94,7 +105,7 @@ fn main() -> ExitCode {
     let code = if analyze && unsupported {
         fail(&config, "unsupported__unsupported_url.txt")
     } else if analyze {
-        run_analyze(&config)
+        run_analyze(&config, &url)
     } else {
         run_download(&config, &args, invocation)
     };
@@ -114,6 +125,22 @@ fn main() -> ExitCode {
         registration.release();
     }
     ExitCode::from(code)
+}
+
+fn append_line(path: &Path, line: &str) {
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+        let _ = writeln!(file, "{line}");
+    }
+}
+
+/// Records the temporary folder received from the caller.
+fn record_environment(dir: &Path, kind: &str) {
+    let [first, second] = ["TEMP", "TMP"].map(|name| env::var(name).unwrap_or_default());
+    let exists = Path::new(&first).is_dir();
+    append_line(
+        &dir.join("temps"),
+        &format!("{kind}\t{exists}\t{first}\t{second}"),
+    );
 }
 
 /// Configuration: environment, then `fake-ytdlp.env` next to the executable.
@@ -170,8 +197,17 @@ fn err(line: &str) {
 // ---------------------------------------------------------------------------------------------
 // Analysis
 
-fn run_analyze(config: &Config) -> u8 {
+fn run_analyze(config: &Config, url: &str) -> u8 {
     sleep_ms(config.number("FAKE_YTDLP_ANALYZE_MS", 0));
+    if config.get("FAKE_YTDLP_ANALYZE").as_deref() == Some("page") {
+        out(&format!(
+            r#"{{"_type":"playlist","id":"post","title":"Post","extractor":"posts",
+            "webpage_url":"{url}","entries":[
+            {{"id":"clip-1","webpage_url":"{url}"}},
+            {{"id":"clip-2","webpage_url":"{url}","title":"Second clip","duration":7}}]}}"#
+        ));
+        return 0;
+    }
     let name = match config.get("FAKE_YTDLP_ANALYZE").as_deref() {
         Some("playlist") => "yt_playlist_small.json",
         _ => "yt_basic.json",
@@ -423,12 +459,19 @@ fn download(config: &Config, target: &Target, steps: u64, slow: bool) -> u8 {
     let moved = if keep {
         Ok(())
     } else {
-        fs::write(&staged, b"fake video").and_then(|()| fs::rename(&staged, &final_path))
+        let content = config
+            .get("FAKE_YTDLP_CONTENT")
+            .map_or_else(|| Ok(b"fake video".to_vec()), fs::read);
+        content
+            .and_then(|content| fs::write(&staged, content))
+            .and_then(|()| fs::rename(&staged, &final_path))
     };
     if let Err(error) = moved {
         err(&format!("ERROR: Unable to write file: {error}"));
         return 1;
     }
+    let count = config.number("FAKE_YTDLP_LIST_COUNT", 0);
+    out(&format!("DVLIST {count} {}", u8::from(count > 0)));
     out(&format!("DVFILE {}", final_path.display()));
     0
 }

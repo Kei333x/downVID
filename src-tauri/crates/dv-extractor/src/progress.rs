@@ -1,8 +1,9 @@
 //! Progress lines printed by yt-dlp during a download.
 //!
 //! `download_args` sets the `--progress-template` templates: the useful lines start with
-//! `DVPROG ` (download progress, on stdout), `DVPP ` (post-processing, on stderr) and
-//! `DVFILE ` (final path, on stdout). Everything else is log.
+//! `DVPROG ` (download progress, on stdout), `DVPP ` (post-processing, on stderr), `DVLIST `
+//! (size of the list the video comes from, on stdout) and `DVFILE ` (final path, on stdout).
+//! Everything else is log.
 //!
 //! The yt-dlp fields `_…_str` and `_percent` are not used: in fragmented downloads `_percent` is
 //! already 100 at the first fragment. Progress is computed from the raw numbers.
@@ -13,6 +14,7 @@ use serde_json::{Map, Value};
 const PREFIX_DOWNLOAD: &str = "DVPROG ";
 const PREFIX_POSTPROCESS: &str = "DVPP ";
 const PREFIX_FILE: &str = "DVFILE ";
+const PREFIX_LIST: &str = "DVLIST ";
 
 /// `DVPROG` line: state of a single stream (video or audio) being downloaded.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -43,6 +45,9 @@ pub struct PostprocessTick {
 pub enum ProgressLine {
     Download(DownloadTick),
     Postprocess(PostprocessTick),
+    /// The address turned out to be a list with this many items (`DVLIST …`); `None` if the site
+    /// does not say how many. A single video gives no such line ([`Self::Other`]).
+    ListSize(Option<u32>),
     /// Path of the final file (`DVFILE …`).
     FinalPath(String),
     /// Any other line (goes to the log).
@@ -79,6 +84,16 @@ pub fn parse_line(line: &str) -> ProgressLine {
     let line = line.trim_end_matches(['\r', '\n']);
     if let Some(path) = line.strip_prefix(PREFIX_FILE) {
         return ProgressLine::FinalPath(path.to_owned());
+    }
+    if let Some(list) = line.strip_prefix(PREFIX_LIST) {
+        // Number of items and position in the list; 0 = unknown.
+        let mut numbers = list.split(' ').map(|n| n.parse::<u32>().unwrap_or(0));
+        let (count, position) = (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0));
+        return match (count, position) {
+            (0, 0) => ProgressLine::Other,
+            (0, _) => ProgressLine::ListSize(None),
+            (count, _) => ProgressLine::ListSize(Some(count)),
+        };
     }
     if let Some(json) = line.strip_prefix(PREFIX_DOWNLOAD) {
         return match serde_json::from_str::<Value>(json) {
@@ -244,7 +259,7 @@ impl ProgressTracker {
         match line {
             ProgressLine::Download(tick) => self.on_download(tick),
             ProgressLine::Postprocess(tick) => self.on_postprocess(tick),
-            ProgressLine::FinalPath(_) | ProgressLine::Other => None,
+            ProgressLine::ListSize(_) | ProgressLine::FinalPath(_) | ProgressLine::Other => None,
         }
     }
 
@@ -847,5 +862,19 @@ mod tests {
         assert_eq!(event.id, DownloadId("x".to_owned()));
         assert_eq!(event.bytes_total, Some(2));
         assert_eq!(event.eta_s, Some(4));
+    }
+
+    #[test]
+    fn list_size_is_read_only_for_lists() {
+        for (line, expected) in [
+            ("DVLIST 0 0", ProgressLine::Other),
+            ("DVLIST 3 1", ProgressLine::ListSize(Some(3))),
+            ("DVLIST 1 1\r\n", ProgressLine::ListSize(Some(1))),
+            ("DVLIST 0 1", ProgressLine::ListSize(None)),
+            ("DVLIST", ProgressLine::Other),
+            ("DVLIST x", ProgressLine::Other),
+        ] {
+            assert_eq!(parse_line(line), expected, "{line}");
+        }
     }
 }

@@ -1080,6 +1080,105 @@ async fn pause_all_and_resume_all() {
     queue.shutdown().await;
 }
 
+/// The commands on the whole queue have the same effects as the ones on a single download.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn commands_on_the_whole_queue_keep_order_and_reset_attempts() {
+    let h = Harness::new("bulk-order", &[]).await;
+    let mut config = h.config();
+    config.max_concurrent = 0;
+    let queue = h.start(config).await;
+    let mut ids = Vec::new();
+    for priority in [0, 5, 0] {
+        let mut new = h.new_download(true);
+        new.priority = priority;
+        ids.push(queue.enqueue(new).await.unwrap().id);
+    }
+    let failed = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    let error = dv_core::UserError {
+        code: ErrorCode::Network,
+        message: "m".to_owned(),
+        detail: None,
+    };
+    h.store
+        .set_status(&failed, S::Error, Some(&error), 5)
+        .await
+        .unwrap();
+    for id in &ids {
+        h.store.increment_attempts(id).await.unwrap();
+    }
+    let order = |status| {
+        h.sink.with(|log| {
+            log.statuses
+                .iter()
+                .filter(|e| e.status == status)
+                .map(|e| {
+                    assert!(e.error.is_none() && !e.will_retry);
+                    e.id.clone()
+                })
+                .collect::<Vec<_>>()
+        })
+    };
+
+    queue.pause_all().await.unwrap();
+    h.sink
+        .wait_until("three paused", |log| log.statuses.len() == 3)
+        .await;
+    // Order of the queue: priority, then age.
+    assert_eq!(
+        order(S::Paused),
+        [ids[1].clone(), ids[0].clone(), ids[2].clone()]
+    );
+    for id in &ids {
+        let row = h.row(id).await;
+        assert_eq!((row.status, row.attempts), (S::Paused, 1));
+    }
+
+    queue.resume_all().await.unwrap();
+    h.sink
+        .wait_until("three queued", |log| log.statuses.len() == 6)
+        .await;
+    assert_eq!(order(S::Queued), ids);
+    for id in &ids {
+        let row = h.row(id).await;
+        assert_eq!((row.status, row.attempts), (S::Queued, 0));
+        assert_eq!(row.finished_at, None);
+    }
+    let row = h.row(&failed).await;
+    assert_eq!((row.status, row.error), (S::Error, Some(error)));
+    h.sink.assert_valid_sequences(&from_queued());
+    queue.shutdown().await;
+}
+
+/// An error announced as "will be retried" becomes final when `pause_all` cancels the retry: the
+/// app must be able to notify it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pause_all_reports_the_failures_that_will_not_be_retried() {
+    let h = Harness::new(
+        "pause-all-given-up",
+        &[
+            ("FAKE_YTDLP_SCENARIO", "fail-network-then-ok"),
+            ("FAKE_YTDLP_FAILS", "5"),
+        ],
+    )
+    .await;
+    let mut config = h.config();
+    config.retry_delay = |_, _| Some(Duration::from_secs(600));
+    let queue = h.start(config).await;
+    let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    h.sink.wait_status(&id, S::Error).await;
+    assert!(h.sink.with(|log| log.given_up.is_empty()));
+
+    queue.pause_all().await.unwrap();
+    h.sink
+        .wait_until("failure reported", |log| !log.given_up.is_empty())
+        .await;
+    queue.pause_all().await.unwrap();
+    queue.shutdown().await;
+    let given_up = h.sink.with(|log| log.given_up.clone());
+    assert_eq!(given_up, [(id.clone(), ErrorCode::Network)]);
+    assert_eq!(h.sink.statuses_of(&id), [S::Downloading, S::Error]);
+}
+
 /// `pause_all` cancels pending automatic retries: the row stays `Error` even after the
 /// timer expires, `resume_all` does not touch it and only `retry` resumes it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1246,6 +1345,14 @@ async fn cancel_racing_natural_failure_always_ends_canceled() {
     // Beyond the automatic retry wait (400 ms): no job must go back to the queue.
     tokio::time::sleep(Duration::from_millis(TIMER_MS + 200)).await;
     h.sink.with(|log| {
+        // Every failure here is retryable: a final `Error` would come from a job that was already
+        // canceled, and the app would notify it.
+        assert!(
+            log.statuses
+                .iter()
+                .all(|e| e.status != S::Error || e.will_retry),
+            "final error reported for a canceled download"
+        );
         assert!(
             log.statuses.iter().all(|e| e.status != S::Queued),
             "an automatic retry started after a cancellation"

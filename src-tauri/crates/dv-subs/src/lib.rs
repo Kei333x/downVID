@@ -25,7 +25,7 @@ use dv_core::{
     SubscriptionId, UserError,
 };
 use dv_extractor::analyze::AnalyzeTools;
-use dv_extractor::feed::fetch_feed;
+use dv_extractor::feed::{Feed, fetch_feed};
 use dv_queue::Queue;
 use dv_store::{Store, StoreError, SubscriptionRecord};
 use tokio::sync::{Mutex, mpsc};
@@ -33,6 +33,10 @@ use tokio::task::JoinHandle;
 
 /// Default interval between two passes of the periodic task.
 pub const TICK: Duration = Duration::from_secs(60);
+
+/// Longest wait before checking again after a temporary failure (no network at startup, too many
+/// requests): the interval can be a week.
+const RETRY_AFTER_M: u32 = 15;
 
 /// What the checks ask of the app that hosts them.
 pub trait SubsHost: Send + Sync + 'static {
@@ -98,7 +102,7 @@ impl<H: SubsHost> Checker<H> {
             .await?
             .ok_or_else(|| SubsError::NotFound(id.clone()))?;
         let sub = &record.subscription;
-        if only_if_due && !is_due(sub, now_ms()) {
+        if only_if_due && !record.is_due(now_ms()) {
             return Ok(None);
         }
         let first_check = sub.title.is_none();
@@ -120,9 +124,14 @@ impl<H: SubsHost> Checker<H> {
         let (title, new_items) = match self.collect(record, first_check, &settings, &tools).await {
             Ok(done) => done,
             Err(error) => {
+                let now = now_ms();
                 self.store
-                    .record_check(&sub.id, now_ms(), Some(&error), 0, None)
+                    .record_check(&sub.id, now, Some(&error), 0, None)
                     .await?;
+                if matches!(error.code, ErrorCode::Network | ErrorCode::RateLimited) {
+                    let wait = i64::from(sub.check_every_m.min(RETRY_AFTER_M)) * 60_000;
+                    self.store.set_check_retry(&sub.id, now + wait).await?;
+                }
                 return Ok(SubscriptionChecked {
                     id: sub.id.clone(),
                     new_items: 0,
@@ -149,19 +158,27 @@ impl<H: SubsHost> Checker<H> {
         tools: &AnalyzeTools,
     ) -> Result<(String, u32), UserError> {
         let sub = &record.subscription;
-        let (feed_title, items) = fetch_feed(&sub.url, tools).await?;
-        let title = feed_title
+        let feed = fetch_feed(&sub.url, tools).await?;
+        let title = feed
+            .title
+            .clone()
             .or_else(|| sub.title.clone())
             .unwrap_or_else(|| sub.url.clone());
 
-        let all_ids: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
+        // Without the upcoming ones: see `select_new`.
+        let all_ids: Vec<String> = feed
+            .items
+            .iter()
+            .filter(|item| !item.upcoming)
+            .map(|item| item.id.clone())
+            .collect();
         let seen = self
             .store
             .seen_among(&sub.id, &all_ids)
             .await
             .map_err(|err| internal_error(&err))?;
         let chosen = select_new(
-            &items,
+            candidates(&feed, first_check || record.whole_read),
             |id| seen.contains(id),
             first_check,
             record.download_latest,
@@ -181,6 +198,13 @@ impl<H: SubsHost> Checker<H> {
             .mark_items_seen(&sub.id, &all_ids, now_ms())
             .await
             .map_err(|err| internal_error(&err))?;
+        // An empty answer proves nothing for a subscription that already knows some items.
+        if feed.whole && !record.whole_read && (first_check || !all_ids.is_empty()) {
+            self.store
+                .set_whole_read(&sub.id)
+                .await
+                .map_err(|err| internal_error(&err))?;
+        }
         Ok((title, u32::try_from(queued).unwrap_or(u32::MAX)))
     }
 
@@ -191,11 +215,16 @@ impl<H: SubsHost> Checker<H> {
     }
 }
 
-fn is_due(sub: &Subscription, now: i64) -> bool {
-    sub.enabled
-        && sub
-            .last_check_at
-            .is_none_or(|last| last.saturating_add(i64::from(sub.check_every_m) * 60_000) <= now)
+/// Items that a check may queue. A subscription made when only the first items of a list were read
+/// knows none of the others: on its first whole read only those first ones count, as before, and
+/// the rest is just recorded. A video added elsewhere in the list since the last check cannot be
+/// told from the old ones, and is not downloaded.
+fn candidates(feed: &Feed, knows_all: bool) -> &[FeedItem] {
+    if knows_all || !feed.whole {
+        &feed.items
+    } else {
+        feed.first_listed()
+    }
 }
 
 fn internal_error(err: &dyn std::fmt::Display) -> UserError {
@@ -385,11 +414,25 @@ mod tests {
     #[test]
     fn due_rules() {
         let minute = 60_000;
-        assert!(is_due(&sub(None, true), 0));
-        assert!(!is_due(&sub(None, false), 0));
-        assert!(!is_due(&sub(Some(0), true), 14 * minute));
-        assert!(is_due(&sub(Some(0), true), 15 * minute));
-        assert!(!is_due(&sub(Some(0), false), 99 * minute));
+        let is_due = |last, enabled, retry_at, now| {
+            let subscription = sub(last, enabled);
+            let record = SubscriptionRecord {
+                subscription,
+                download_latest: 0,
+                retry_at,
+                whole_read: true,
+            };
+            record.is_due(now)
+        };
+        assert!(is_due(None, true, None, 0));
+        assert!(!is_due(None, false, None, 0));
+        assert!(!is_due(Some(0), true, None, 14 * minute));
+        assert!(is_due(Some(0), true, None, 15 * minute));
+        assert!(!is_due(Some(0), false, None, 99 * minute));
+        // A retry replaces the interval, but does not wake a disabled subscription.
+        assert!(is_due(Some(0), true, Some(minute), minute));
+        assert!(!is_due(Some(0), true, Some(minute), minute - 1));
+        assert!(!is_due(Some(0), false, Some(minute), minute));
     }
 
     #[test]
@@ -444,6 +487,7 @@ mod tests {
             title: Some("Title".to_owned()),
             duration_s: Some(30.0),
             live: false,
+            upcoming: false,
         };
         let s = sub(None, true);
         let built = build_downloads(&[&item], &s, "Channel", "C:\\V\\Channel");

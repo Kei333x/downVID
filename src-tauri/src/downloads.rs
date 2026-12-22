@@ -136,6 +136,16 @@ impl TauriSink {
             log::warn!("{name} event not sent: {err}");
         }
     }
+
+    fn notify(&self, id: &DownloadId, status: DownloadStatus, error: Option<&UserError>) {
+        let app = self.app.clone();
+        let store = self.store.clone();
+        let id = id.clone();
+        let message = error.map(|e| e.message.clone());
+        tauri::async_runtime::spawn(async move {
+            notify(&app, &store, &id, status, message).await;
+        });
+    }
 }
 
 impl EventSink for TauriSink {
@@ -161,13 +171,14 @@ impl EventSink for TauriSink {
         };
         self.emit(&event, "status");
         if should_notify(status, will_retry, self.flags.notifications()) {
-            let app = self.app.clone();
-            let store = self.store.clone();
-            let id = id.clone();
-            let message = error.map(|e| e.message.clone());
-            tauri::async_runtime::spawn(async move {
-                notify(&app, &store, &id, status, message).await;
-            });
+            self.notify(id, status, error);
+        }
+    }
+
+    /// The window already shows the error: only the notification was put off.
+    fn given_up(&self, id: &DownloadId, error: &UserError) {
+        if should_notify(DownloadStatus::Error, false, self.flags.notifications()) {
+            self.notify(id, DownloadStatus::Error, Some(error));
         }
     }
 
@@ -321,7 +332,8 @@ pub async fn init(app: AppHandle) -> Result<Downloads, InitError> {
     }
     // Cookie copies left behind by an abrupt shutdown: interrupted analyses and feeds
     // (`cookies-*.txt`) and interrupted jobs (`<id>\cookies.txt`). Also in the fallback folder,
-    // which the app does not use but a missing `temp_dir` would fill.
+    // which the app does not use but a missing `temp_dir` would fill. What a killed yt-dlp leaves
+    // is deleted by `Queue::start`.
     let stale = dv_auth::remove_stale_copies(&temp_root)
         + dv_auth::remove_stale_copies(&dv_extractor::analyze::fallback_temp_dir());
     if stale > 0 {

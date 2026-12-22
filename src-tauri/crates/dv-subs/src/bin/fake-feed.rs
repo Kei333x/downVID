@@ -1,6 +1,7 @@
 //! Fake yt-dlp for the subscription tests. Never used by the app.
 //!
-//! Ignores its arguments, except for recording them in `args.txt`, and behaves according to the
+//! Ignores its arguments, except for recording them in `args.txt` (and its `TEMP` in `temp.txt`),
+//! and behaves according to the
 //! files next to the executable (so each test uses a copy with its own configuration and can
 //! change the feed between one check and the next):
 //! - `feed.json`: printed on stdout (exit code 0);
@@ -27,6 +28,10 @@ fn main() -> ExitCode {
     {
         let _ = writeln!(file, "{}", args.join(" "));
     }
+    let _ = fs::write(
+        dir.join("temp.txt"),
+        std::env::var("TEMP").unwrap_or_default(),
+    );
     let broken = args.last().is_some_and(|url| url.contains("broken"));
     if broken || fs::read_to_string(dir.join("error.txt")).is_ok() {
         let error = fs::read_to_string(dir.join("error.txt")).unwrap_or_else(|_| {

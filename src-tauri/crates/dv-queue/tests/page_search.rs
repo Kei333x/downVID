@@ -19,11 +19,15 @@ use DownloadStatus as S;
 
 const PAGE: &str = "https://page.example/play/series/ep1";
 const VIDEO: &str = "https://cdn.example/series/ep1.mp4";
+/// Same site as [`PAGE`].
+const OWN_VIDEO: &str = "https://media.page.example/series/ep1.mp4";
 
 /// What the fake searcher returns.
 #[derive(Debug, Clone, Copy)]
 enum Answer {
     Found,
+    /// Like `Found`, on the same site as the page.
+    FoundOnSite,
     /// Only short side clips (ads, background), no main video.
     ShortOnly,
     Nothing,
@@ -89,6 +93,14 @@ impl PageSearch for FakeSearch {
                         },
                     ],
                 }),
+                Answer::FoundOnSite => Some(CaptureReport {
+                    title: Some("Series Episode 1".to_owned()),
+                    image: None,
+                    items: vec![Candidate {
+                        url: OWN_VIDEO.to_owned(),
+                        duration: 1440.0,
+                    }],
+                }),
                 Answer::ShortOnly => Some(CaptureReport {
                     title: Some("Series Episode 1".to_owned()),
                     image: None,
@@ -114,6 +126,7 @@ fn urls(h: &Harness) -> Vec<String> {
 }
 
 async fn setup(name: &str, answer: Answer, fake: &[(&str, &str)]) -> (Harness, Arc<FakeSearch>) {
+    // A later line of the fake's configuration replaces an earlier one.
     let mut vars = vec![("FAKE_YTDLP_UNSUPPORTED", "page.example")];
     vars.extend_from_slice(fake);
     let h = Harness::new(name, &vars).await;
@@ -286,4 +299,63 @@ async fn supported_link_never_searches_the_page() {
     assert_eq!(h.store.media_url(&id).await.unwrap(), None);
     h.sink.assert_valid_sequences(&from_queued());
     queue.shutdown().await;
+}
+
+/// Any frame of the page can suggest an address: the user's cookies for the site it points to are
+/// used only if it is the site of the link the user added.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn found_video_gets_cookies_only_on_the_site_of_the_link() {
+    for (name, answer, video, with_cookies) in [
+        ("page-cookies-other", Answer::Found, VIDEO, false),
+        ("page-cookies-own", Answer::FoundOnSite, OWN_VIDEO, true),
+    ] {
+        let (h, search) = setup(
+            name,
+            answer,
+            &[("FAKE_YTDLP_UNSUPPORTED", "page.example/play")],
+        )
+        .await;
+        let cookies_dir = h.root.join("cookies");
+        std::fs::create_dir_all(&cookies_dir).unwrap();
+        for domain in ["page.example", "cdn.example"] {
+            save_cookie(&cookies_dir, domain);
+        }
+        let mut config = h.config();
+        config.page_search = Some(search);
+        config.tools.cookies_dir = Some(cookies_dir);
+        let queue = h.start(config).await;
+        let mut new = h.new_download(false);
+        PAGE.clone_into(&mut new.url);
+        let id = queue.enqueue(new).await.unwrap().id;
+        h.sink.wait_status(&id, S::Done).await;
+
+        let read = |file: &str| std::fs::read_to_string(h.state.join(file)).unwrap_or_default();
+        let mut analyses = vec![PAGE];
+        if with_cookies {
+            analyses.push(video);
+        }
+        let seen = read("analyze_cookies");
+        assert_eq!(seen.lines().collect::<Vec<_>>(), analyses, "{name}");
+        let downloads = read("cookies_args").lines().count();
+        assert_eq!(downloads, usize::from(with_cookies), "{name}");
+        assert!(urls(&h).contains(&format!("download {video}")));
+        h.sink.assert_valid_sequences(&from_queued());
+        queue.shutdown().await;
+    }
+}
+
+#[cfg(windows)]
+fn save_cookie(dir: &std::path::Path, domain: &str) {
+    use dv_extractor::analyze::{CookieRecord, CookieStore};
+    let record = CookieRecord {
+        domain: format!(".{domain}"),
+        name: "SID".to_owned(),
+        value: "secret".to_owned(),
+        path: "/".to_owned(),
+        secure: true,
+        http_only: false,
+        expires: None,
+    };
+    CookieStore::new(dir).save(domain, &[record], 1).unwrap();
 }

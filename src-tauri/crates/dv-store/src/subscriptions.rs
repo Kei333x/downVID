@@ -11,14 +11,35 @@ use sqlx::sqlite::SqliteRow;
 use crate::{Store, StoreError};
 
 const COLUMNS: &str = "id, url, title, request, subtitles, output_dir, check_every_m, enabled, \
-    skip_shorts, skip_live, download_latest, last_check_at, last_error, queued_total, created_at";
+    skip_shorts, skip_live, download_latest, last_check_at, last_error, queued_total, created_at, \
+    retry_at, whole_read";
 
-/// A subscription with the datum the UI does not see: how many already published items to
-/// download at the first check (`NewSubscription::download_latest`).
+/// A subscription with the data the UI does not see.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SubscriptionRecord {
     pub subscription: Subscription,
+    /// How many already published items to download at the first check
+    /// (`NewSubscription::download_latest`).
     pub download_latest: u32,
+    /// Next check after a temporary failure, instead of the one given by the interval.
+    pub retry_at: Option<i64>,
+    /// All the items of the feed have been read at least once. A checked subscription without it
+    /// may be older than the reading of whole feeds, and know only the first items.
+    pub whole_read: bool,
+}
+
+impl SubscriptionRecord {
+    /// `true` if the subscription must be checked at `now_ms` (the rule of
+    /// [`Store::due_subscriptions`]).
+    #[must_use]
+    pub fn is_due(&self, now_ms: i64) -> bool {
+        let sub = &self.subscription;
+        let interval = i64::from(sub.check_every_m) * 60_000;
+        let next = self
+            .retry_at
+            .or_else(|| sub.last_check_at.map(|last| last.saturating_add(interval)));
+        sub.enabled && next.is_none_or(|next| next <= now_ms)
+    }
 }
 
 impl Store {
@@ -181,7 +202,8 @@ impl Store {
     }
 
     /// Saves the outcome of a check: time and error (`None` = succeeded), `queued_total`
-    /// increased by `queued`, title updated only if `title` is known.
+    /// increased by `queued`, title updated only if `title` is known. The next check is the one
+    /// given by the interval: see [`Self::set_check_retry`].
     pub async fn record_check(
         &self,
         id: &SubscriptionId,
@@ -192,7 +214,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let error = error.map(serde_json::to_string).transpose()?;
         let result = sqlx::query(
-            "UPDATE subscriptions SET last_check_at = ?, last_error = ?, \
+            "UPDATE subscriptions SET last_check_at = ?, last_error = ?, retry_at = NULL, \
              queued_total = queued_total + ?, title = COALESCE(?, title) WHERE id = ?",
         )
         .bind(now_ms)
@@ -208,15 +230,38 @@ impl Store {
         Ok(())
     }
 
-    /// Enabled subscriptions never checked or whose interval has expired at `now_ms`, the most
-    /// neglected first.
+    /// Has the next check done at `retry_at`, without waiting for the interval.
+    pub async fn set_check_retry(
+        &self,
+        id: &SubscriptionId,
+        retry_at: i64,
+    ) -> Result<(), StoreError> {
+        sqlx::query("UPDATE subscriptions SET retry_at = ? WHERE id = ?")
+            .bind(retry_at)
+            .bind(&id.0)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Records that all the items of the feed have been read once.
+    pub async fn set_whole_read(&self, id: &SubscriptionId) -> Result<(), StoreError> {
+        sqlx::query("UPDATE subscriptions SET whole_read = 1 WHERE id = ?")
+            .bind(&id.0)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    /// Enabled subscriptions never checked, whose interval has expired at `now_ms` or that must
+    /// be checked again after a failure, the most neglected first.
     pub async fn due_subscriptions(
         &self,
         now_ms: i64,
     ) -> Result<Vec<SubscriptionRecord>, StoreError> {
         let rows = sqlx::query(&format!(
             "SELECT {COLUMNS} FROM subscriptions WHERE enabled = 1 AND \
-             (last_check_at IS NULL OR last_check_at + check_every_m * 60000 <= ?) \
+             COALESCE(retry_at, last_check_at + check_every_m * 60000, ?1) <= ?1 \
              ORDER BY COALESCE(last_check_at, 0) ASC, created_at ASC, id ASC"
         ))
         .bind(now_ms)
@@ -265,6 +310,8 @@ fn row_to_record(row: &SqliteRow) -> Result<SubscriptionRecord, StoreError> {
             created_at: row.try_get("created_at")?,
         },
         download_latest: to_u32(row, "download_latest")?,
+        retry_at: row.try_get("retry_at")?,
+        whole_read: row.try_get("whole_read")?,
     })
 }
 

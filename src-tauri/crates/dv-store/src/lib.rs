@@ -3,6 +3,7 @@
 //! Runtime queries (not the `query!` macros); timestamps are Unix milliseconds passed in by
 //! the caller, the repository never reads the clock.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::str::FromStr;
 use std::time::Duration;
@@ -255,26 +256,106 @@ impl Store {
             .bind(i64::from(limit) + 1)
             .fetch_all(&self.pool)
             .await?;
-        let mut items = readable_rows(&rows)?;
-        let next_cursor = if items.len() > limit as usize {
-            items.truncate(limit as usize);
-            items.last().map(|row| row.id.clone())
-        } else {
-            None
+        // From the rows read, not from the readable ones: an unreadable row must not end the list.
+        let page = &rows[..rows.len().min(limit as usize)];
+        let next_cursor = match page.last() {
+            Some(last) if rows.len() > page.len() => Some(DownloadId(last.try_get("id")?)),
+            _ => None,
         };
-        Ok(DownloadPage { items, next_cursor })
+        Ok(DownloadPage {
+            items: readable_rows(page)?,
+            next_cursor,
+        })
     }
 
-    /// Queued downloads: highest priority first, then oldest.
+    /// Queued downloads: highest priority first, then oldest. Unreadable rows do not count
+    /// towards `limit`: at the head of the queue they would keep all the others from starting.
     pub async fn next_queued(&self, limit: u32) -> Result<Vec<DownloadRow>, StoreError> {
-        let rows = sqlx::query(&format!(
+        /// Rows read at a time once an unreadable one has been found.
+        const BATCH: u32 = 100;
+        let sql = format!(
             "SELECT {SELECT_COLUMNS} FROM downloads WHERE status = 'queued' \
-             ORDER BY priority DESC, created_at ASC, id ASC LIMIT ?"
-        ))
-        .bind(i64::from(limit))
+             AND (?1 IS NULL OR priority < ?1 \
+                  OR (priority = ?1 AND (created_at, id) > (?2, ?3))) \
+             ORDER BY priority DESC, created_at ASC, id ASC LIMIT ?4"
+        );
+        let mut items = Vec::new();
+        let mut after: Option<(i64, i64, String)> = None;
+        let mut batch = limit;
+        loop {
+            let (priority, created_at, id) = after.as_ref().map_or((None, None, None), |a| {
+                (Some(a.0), Some(a.1), Some(a.2.as_str()))
+            });
+            let rows = sqlx::query(&sql)
+                .bind(priority)
+                .bind(created_at)
+                .bind(id)
+                .bind(i64::from(batch))
+                .fetch_all(&self.pool)
+                .await?;
+            items.extend(readable_rows(&rows)?);
+            if items.len() >= limit as usize || rows.len() < batch as usize {
+                items.truncate(limit as usize);
+                return Ok(items);
+            }
+            let Some(last) = rows.last() else {
+                return Ok(items);
+            };
+            after = Some((
+                last.try_get("priority")?,
+                last.try_get("created_at")?,
+                last.try_get("id")?,
+            ));
+            batch = limit.max(BATCH);
+        }
+    }
+
+    /// Pauses all the queued downloads except `skip`, with the same effects as `set_status` on
+    /// each one. Returns the ids in the order of the queue.
+    pub async fn pause_queued(&self, skip: &[DownloadId]) -> Result<Vec<DownloadId>, StoreError> {
+        let rows = sqlx::query(
+            "UPDATE downloads SET status = 'paused', error_code = NULL, error_message = NULL, \
+             error_detail = NULL \
+             WHERE status = 'queued' AND id NOT IN (SELECT value FROM json_each(?)) \
+             RETURNING id, priority, created_at",
+        )
+        .bind(serde_json::to_string(skip)?)
         .fetch_all(&self.pool)
         .await?;
-        readable_rows(&rows)
+        // `RETURNING` has no order of its own.
+        let mut changed = rows
+            .iter()
+            .map(|row| {
+                Ok((
+                    std::cmp::Reverse(row.try_get::<i64, _>("priority")?),
+                    row.try_get::<i64, _>("created_at")?,
+                    DownloadId(row.try_get("id")?),
+                ))
+            })
+            .collect::<Result<Vec<_>, StoreError>>()?;
+        changed.sort_unstable();
+        Ok(changed.into_iter().map(|(_, _, id)| id).collect())
+    }
+
+    /// Puts all the paused downloads except `skip` back in the queue, with the same effects as
+    /// `reset_attempts` and `set_status` on each one. Returns the ids, oldest first.
+    pub async fn resume_paused(&self, skip: &[DownloadId]) -> Result<Vec<DownloadId>, StoreError> {
+        let rows = sqlx::query(
+            "UPDATE downloads SET status = 'queued', attempts = 0, finished_at = NULL, \
+             speed_bps = NULL, eta_s = NULL, error_code = NULL, error_message = NULL, \
+             error_detail = NULL \
+             WHERE status = 'paused' AND id NOT IN (SELECT value FROM json_each(?)) \
+             RETURNING id",
+        )
+        .bind(serde_json::to_string(skip)?)
+        .fetch_all(&self.pool)
+        .await?;
+        let mut ids = rows
+            .iter()
+            .map(|row| Ok(DownloadId(row.try_get("id")?)))
+            .collect::<Result<Vec<_>, StoreError>>()?;
+        ids.sort_unstable();
+        Ok(ids)
     }
 
     pub async fn set_status(
@@ -387,6 +468,49 @@ impl Store {
         ensure_found(result.rows_affected(), id)
     }
 
+    pub async fn clear_output_path(&self, id: &DownloadId) -> Result<(), StoreError> {
+        let result = sqlx::query("UPDATE downloads SET output_path = NULL WHERE id = ?")
+            .bind(&id.0)
+            .execute(&self.pool)
+            .await?;
+        ensure_found(result.rows_affected(), id)
+    }
+
+    /// `true` if a download other than `id` has `path` as its final file (names compared like
+    /// Windows does, for ASCII letters).
+    pub async fn is_output_of_another(
+        &self,
+        id: &DownloadId,
+        path: &str,
+    ) -> Result<bool, StoreError> {
+        let row = sqlx::query(
+            "SELECT 1 FROM downloads WHERE output_path = ? COLLATE NOCASE AND id <> ? LIMIT 1",
+        )
+        .bind(path)
+        .bind(&id.0)
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(row.is_some())
+    }
+
+    /// Among `ids`, those of downloads that may still run: neither completed nor canceled.
+    /// Unreadable rows count too.
+    pub async fn unfinished_among(
+        &self,
+        ids: &[DownloadId],
+    ) -> Result<HashSet<DownloadId>, StoreError> {
+        let rows = sqlx::query(
+            "SELECT id FROM downloads WHERE status NOT IN ('done', 'canceled') \
+             AND id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .fetch_all(&self.pool)
+        .await?;
+        rows.iter()
+            .map(|row| Ok(DownloadId(row.try_get("id")?)))
+            .collect()
+    }
+
     /// Resets the consecutive failures (after a user `retry` or `resume`).
     pub async fn reset_attempts(&self, id: &DownloadId) -> Result<(), StoreError> {
         let result = sqlx::query("UPDATE downloads SET attempts = 0 WHERE id = ?")
@@ -433,6 +557,35 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(result.rows_affected())
+    }
+
+    /// Puts the downloads among `ids` that are still paused back in the queue, like
+    /// [`Self::recover_after_restart`] does for those left running.
+    pub async fn requeue_paused(&self, ids: &[DownloadId]) -> Result<u64, StoreError> {
+        let result = sqlx::query(
+            "UPDATE downloads SET status = 'queued', speed_bps = NULL, eta_s = NULL \
+             WHERE status = 'paused' AND id IN (SELECT value FROM json_each(?))",
+        )
+        .bind(serde_json::to_string(ids)?)
+        .execute(&self.pool)
+        .await?;
+        Ok(result.rows_affected())
+    }
+
+    /// Reads a setting and deletes it (also when its value is unreadable).
+    pub async fn take_setting<T: DeserializeOwned>(
+        &self,
+        key: &str,
+    ) -> Result<Option<T>, StoreError> {
+        let row = sqlx::query("DELETE FROM settings WHERE key = ? RETURNING value")
+            .bind(key)
+            .fetch_optional(&self.pool)
+            .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let text: String = row.try_get("value")?;
+        Ok(Some(serde_json::from_str(&text)?))
     }
 
     pub async fn get_setting<T: DeserializeOwned>(

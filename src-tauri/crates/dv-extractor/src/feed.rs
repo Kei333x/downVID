@@ -1,8 +1,17 @@
 //! Reading the feed of a channel or playlist for subscriptions.
 //!
-//! A single `yt-dlp -J --flat-playlist --playlist-end N` invocation. The **root** of a
-//! `YouTube` channel returns the tabs (Videos, Live, Shorts) as nested playlists without a
-//! `url`: to get the items you need the `/videos` tab (see [`feed_url`]).
+//! A single `yt-dlp -J --flat-playlist` invocation. The **root** of a `YouTube` channel returns
+//! the tabs (Videos, Live, Shorts) as nested playlists without a `url`: to get the items you need
+//! the `/videos` tab (see [`feed_url`]).
+//!
+//! A channel lists the newest items first: the first [`CHECK_WINDOW`] are enough. Anywhere else
+//! the new items may be at the end (a playlist) or anywhere (sorted by hand), so the list is read
+//! whole.
+//!
+//! "The latest N" of a `YouTube` playlist made by a user (`PL…`) are the **last** N: new videos are
+//! added at the end. For any other list they are the first N, because sites list the newest first
+//! (also `YouTube` for the uploads and the liked videos). It is a convention, the order of a list
+//! says nothing about dates; it only matters for the first check and for the order of the queue.
 
 use std::ffi::OsString;
 use std::path::Path;
@@ -10,20 +19,48 @@ use std::time::Duration;
 
 use dv_core::subscription::{CHECK_WINDOW, FeedItem};
 use dv_core::{ErrorCode, UserError};
-use dv_sidecar::process::CommandSpec;
 use serde_json::Value;
 
 use crate::analyze::{
-    AnalyzeTools, CookieCopy, cookies_copy, push_cookies, push_proxy, run, validate_url,
+    ANALYZE_TIMEOUT, AnalyzeTools, CookieCopy, cookies_copy, push_cookies, push_proxy, run,
+    validate_url, yt_dlp_command,
 };
 use crate::errors::{classify_stderr, user_message};
 use crate::lenient;
 
-/// Maximum time for a feed read.
+/// Maximum time to read the latest items of a channel.
 pub const FEED_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The JSON of 15 entries is small, but the first line may also carry the channel metadata.
+/// Maximum time to read a whole list: thousands of items need many pages.
+pub const WHOLE_FEED_TIMEOUT: Duration = ANALYZE_TIMEOUT;
+
+/// The JSON of a flat entry takes 1-2 KB: enough for tens of thousands of items.
 const MAX_JSON_BYTES: usize = 64 * 1024 * 1024;
+
+/// Items of a channel or playlist.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Feed {
+    pub title: Option<String>,
+    /// Most recent first (see the module documentation).
+    pub items: Vec<FeedItem>,
+    /// All the items were read, not only the latest [`CHECK_WINDOW`].
+    pub whole: bool,
+    /// The site lists the oldest first: `items` is in the opposite order.
+    pub oldest_first: bool,
+}
+
+impl Feed {
+    /// The first [`CHECK_WINDOW`] items in the order of the site.
+    #[must_use]
+    pub fn first_listed(&self) -> &[FeedItem] {
+        let window = self.items.len().min(CHECK_WINDOW as usize);
+        if self.oldest_first {
+            &self.items[self.items.len() - window..]
+        } else {
+            &self.items[..window]
+        }
+    }
+}
 
 /// Message when the link is neither a channel nor a playlist.
 pub const NOT_A_FEED: &str = "The link is not a channel or a playlist.";
@@ -73,6 +110,35 @@ pub fn feed_url(url: &str) -> String {
     )
 }
 
+/// How a site lists the items of a feed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Listing {
+    /// Channel of `YouTube`: the newest first, and the latest [`CHECK_WINDOW`] are enough.
+    Channel,
+    /// Playlist made by a user of `YouTube`: new items are added at the end.
+    OldestFirst,
+    /// Any other list.
+    NewestFirst,
+}
+
+fn listing(url: &str) -> Listing {
+    let Ok(url) = url::Url::parse(url.trim()) else {
+        return Listing::NewestFirst;
+    };
+    let host = url.host_str().unwrap_or_default();
+    if host != "youtube.com" && !host.ends_with(".youtube.com") {
+        return Listing::NewestFirst;
+    }
+    let list = url
+        .query_pairs()
+        .find(|(key, value)| key == "list" && !value.is_empty());
+    match list {
+        None => Listing::Channel,
+        Some((_, id)) if id.starts_with("PL") => Listing::OldestFirst,
+        Some(_) => Listing::NewestFirst,
+    }
+}
+
 /// `yt-dlp` arguments to read the feed of `url` (whether or not it already went through
 /// [`feed_url`]: this function applies it); `cookies` is the copy from [`cookies_copy`].
 pub fn feed_args(
@@ -81,22 +147,24 @@ pub fn feed_args(
     cookies: Option<&Path>,
 ) -> Result<Vec<OsString>, UserError> {
     let url = validate_url(url)?;
-    let mut args: Vec<OsString> = [
-        "-J",
-        "--flat-playlist",
-        "--playlist-end",
-        &CHECK_WINDOW.to_string(),
-        "--ignore-config",
-        "--no-plugin-dirs",
-        "--no-warnings",
-        "--encoding",
-        "utf-8",
-        "--color",
-        "no_color",
-    ]
-    .into_iter()
-    .map(OsString::from)
-    .collect();
+    let mut args: Vec<OsString> = vec!["-J".into(), "--flat-playlist".into()];
+    if listing(url) == Listing::Channel {
+        args.push("--playlist-end".into());
+        args.push(CHECK_WINDOW.to_string().into());
+    }
+    args.extend(
+        [
+            "--ignore-config",
+            "--no-plugin-dirs",
+            "--no-warnings",
+            "--encoding",
+            "utf-8",
+            "--color",
+            "no_color",
+        ]
+        .into_iter()
+        .map(OsString::from),
+    );
     if let Some(deno) = &tools.deno {
         let mut runtime = OsString::from("deno:");
         runtime.push(deno);
@@ -168,7 +236,7 @@ fn parse_entry(entry: &Value) -> Option<FeedItem> {
     };
     let url = text("url")?;
     let live_status = text("live_status");
-    let live = matches!(live_status.as_deref(), Some("is_live" | "is_upcoming"))
+    let live = live_status.as_deref() == Some("is_live")
         || entry.get("is_live").and_then(Value::as_bool) == Some(true);
     Some(FeedItem {
         id: text("id").unwrap_or_else(|| url.clone()),
@@ -176,25 +244,28 @@ fn parse_entry(entry: &Value) -> Option<FeedItem> {
         url,
         duration_s: entry.get("duration").and_then(Value::as_f64),
         live,
+        upcoming: live_status.as_deref() == Some("is_upcoming"),
     })
 }
 
-/// Reads the feed of `url`: title of the channel or playlist and entries, most recent first.
-pub async fn fetch_feed(
-    url: &str,
-    tools: &AnalyzeTools,
-) -> Result<(Option<String>, Vec<FeedItem>), UserError> {
+/// Reads the feed of `url`.
+pub async fn fetch_feed(url: &str, tools: &AnalyzeTools) -> Result<Feed, UserError> {
     validate_url(url)?;
     // Declared before the process, so that the process is released first.
     let cookies = cookies_copy(url, tools)?;
-    let spec = CommandSpec::new(&tools.yt_dlp)
+    let listing = listing(url);
+    let whole = listing != Listing::Channel;
+    let spec = yt_dlp_command(tools)
         .args(feed_args(
             url,
             tools,
             cookies.as_ref().map(CookieCopy::path),
         )?)
-        .env("PYTHONIOENCODING", "utf-8")
-        .timeout(FEED_TIMEOUT);
+        .timeout(if whole {
+            WHOLE_FEED_TIMEOUT
+        } else {
+            FEED_TIMEOUT
+        });
     let output = run(spec, MAX_JSON_BYTES).await?;
     if output.timed_out {
         return Err(UserError {
@@ -218,7 +289,11 @@ pub async fn fetch_feed(
             detail: None,
         });
     }
-    let (title, items) = feed_from_root(&root);
+    let (title, mut items) = feed_from_root(&root);
+    let oldest_first = listing == Listing::OldestFirst;
+    if oldest_first {
+        items.reverse();
+    }
     // The title of the `/videos` tab is "Name - Videos": the channel only gets "Name".
     let is_tab = feed_url(url) != url.trim();
     let title = title.map(|t| {
@@ -228,7 +303,12 @@ pub async fn fetch_feed(
             t
         }
     });
-    Ok((title, items))
+    Ok(Feed {
+        title,
+        items,
+        whole,
+        oldest_first,
+    })
 }
 
 #[cfg(test)]
@@ -327,17 +407,20 @@ mod tests {
             null
         ]}"#;
         let (_, items) = parse_feed(json).unwrap();
-        let live: Vec<_> = items.iter().map(|i| (i.id.as_str(), i.live)).collect();
+        let live: Vec<_> = items
+            .iter()
+            .map(|i| (i.id.as_str(), i.live, i.upcoming))
+            .collect();
         assert_eq!(
             live,
             [
-                ("a", true),
-                ("b", true),
-                ("c", true),
-                ("d", false),
-                ("e", false),
+                ("a", true, false),
+                ("b", false, true),
+                ("c", true, false),
+                ("d", false, false),
+                ("e", false, false),
                 // Without an `id`, the address is the identifier.
-                ("https://x/g", false)
+                ("https://x/g", false, false)
             ]
         );
     }
@@ -437,6 +520,25 @@ mod tests {
     }
 
     #[test]
+    fn only_channels_are_read_in_part() {
+        for (url, window, oldest_first) in [
+            ("https://www.youtube.com/@channel", true, false),
+            ("https://m.youtube.com/@channel/streams", true, false),
+            ("https://www.youtube.com/channel/UC1/videos", true, false),
+            ("https://www.youtube.com/playlist?list=PL123", false, true),
+            ("https://music.youtube.com/playlist?list=PL123", false, true),
+            ("https://www.youtube.com/watch?v=a&list=PL123", false, true),
+            ("https://www.youtube.com/playlist?list=UU123", false, false),
+            ("https://videos.example/people/name", false, false),
+            ("https://videos.example/?list=PL123", false, false),
+        ] {
+            let args = strings(&feed_args(url, &tools(), None).unwrap());
+            assert_eq!(args.contains(&"--playlist-end".to_owned()), window, "{url}");
+            assert_eq!(listing(url) == Listing::OldestFirst, oldest_first, "{url}");
+        }
+    }
+
+    #[test]
     fn cookies_copy_is_passed_and_removed() {
         let root = std::env::temp_dir().join(format!("dv-feed-cookies-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
@@ -483,7 +585,12 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.message, YT_DLP_MISSING);
-        assert_eq!(std::fs::read_dir(root.join("temp")).unwrap().count(), 0);
+        // Only the folder for yt-dlp's own files stays.
+        let left: Vec<_> = std::fs::read_dir(root.join("temp"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["runtime"]);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -508,9 +615,10 @@ mod tests {
             cookies_dir: None,
             temp_dir: None,
         };
-        let (title, items) = fetch_feed("https://www.youtube.com/@blenderstudio", &tools)
-            .await
-            .unwrap();
+        let Feed { title, items, .. } =
+            fetch_feed("https://www.youtube.com/@blenderstudio", &tools)
+                .await
+                .unwrap();
         eprintln!("{title:?}: {} items", items.len());
         assert_eq!(title.as_deref(), Some("Blender Studio"));
         assert_eq!(items.len(), 15);

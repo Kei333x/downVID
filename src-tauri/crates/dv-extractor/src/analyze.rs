@@ -15,8 +15,9 @@ use dv_core::{Analysis, AnalyzeResult, ErrorCode, PlaylistEntry, PlaylistInfo, U
 use dv_sidecar::process::{CommandSpec, OutputLine, ProcessError, RunningProcess};
 
 use crate::errors::{classify_stderr, user_message};
-use crate::parse::{format_choices, parse_analysis, parse_printed_entry};
+use crate::parse::{format_choices, parse_analysis, parse_printed_entry, split_item_url};
 
+pub use crate::parse::marked_item;
 pub use dv_auth::CookieCopy;
 /// Name of the cookie copy in a job's folder (the cleanup at startup recognises it).
 pub use dv_auth::lookup::JOB_COPY_NAME;
@@ -42,6 +43,8 @@ pub struct AnalyzeTools {
     /// Folder of the temporary cookie copies for analysis and feed
     /// (`%LOCALAPPDATA%\downVID\temp`). `None` is only for tests and tools: the copies go to
     /// [`fallback_temp_dir`]. The app always sets it and cleans both at startup.
+    ///
+    /// yt-dlp itself unpacks into [`runtime_dir`] of this folder.
     pub temp_dir: Option<PathBuf>,
 }
 
@@ -49,6 +52,46 @@ pub struct AnalyzeTools {
 /// `%TEMP%\downVID`.
 pub fn fallback_temp_dir() -> PathBuf {
     std::env::temp_dir().join("downVID")
+}
+
+/// Folder that yt-dlp gets as `TEMP`. The one-file executable unpacks itself (about 30 MB) into a
+/// `_MEI…` subfolder and deletes it on exit, but not when it is killed: here the app can clean up
+/// ([`runtime_leftovers`]), in the user's `%TEMP%` the folders would pile up.
+#[must_use]
+pub fn runtime_dir(temp_root: &Path) -> PathBuf {
+    temp_root.join("runtime")
+}
+
+/// Folders left in [`runtime_dir`] by killed processes, to delete. Call it when no yt-dlp is
+/// running. Links and junctions are left out.
+#[must_use]
+pub fn runtime_leftovers(temp_root: &Path) -> Vec<PathBuf> {
+    let dir = runtime_dir(temp_root);
+    // Not `metadata`, which would follow a junction in place of the folder.
+    if !std::fs::symlink_metadata(&dir).is_ok_and(|meta| meta.is_dir()) {
+        return Vec::new();
+    }
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("_MEI"))
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|entry| entry.path())
+        .collect()
+}
+
+/// Every run of yt-dlp starts from here: UTF-8 output and `TEMP` in [`runtime_dir`], which
+/// ffmpeg and deno inherit. If the folder cannot be created yt-dlp keeps the user's `TEMP`.
+#[must_use]
+pub fn yt_dlp_command(tools: &AnalyzeTools) -> CommandSpec {
+    let spec = CommandSpec::new(&tools.yt_dlp).env("PYTHONIOENCODING", "utf-8");
+    let dir = runtime_dir(&tools.temp_dir.clone().unwrap_or_else(fallback_temp_dir));
+    match std::fs::create_dir_all(&dir) {
+        Ok(()) => spec.env("TEMP", &dir).env("TMP", &dir),
+        Err(_) => spec,
+    }
 }
 
 /// Cookie file saved for `url` (with the domain aliases), if it exists.
@@ -110,13 +153,14 @@ pub(crate) fn push_cookies(args: &mut Vec<OsString>, cookies: Option<&Path>) {
 /// `yt-dlp` arguments to analyse `url`; `cookies` is the copy from [`cookies_copy`].
 ///
 /// The URL is validated (only `http`/`https`, no spaces) and passed after `--`, so text
-/// that starts with `-` cannot become an option.
+/// that starts with `-` cannot become an option. For one of several videos of a page
+/// ([`marked_item`]) the page is analysed: the result is the list.
 pub fn analyze_args(
     url: &str,
     tools: &AnalyzeTools,
     cookies: Option<&Path>,
 ) -> Result<Vec<OsString>, UserError> {
-    let url = validate_url(url)?;
+    let (url, _) = split_item_url(validate_url(url)?);
     let mut args = vec![OsString::from("-J")];
     push_base_args(&mut args, tools, cookies);
     args.push("--".into());
@@ -194,13 +238,12 @@ pub async fn analyze(url: &str, tools: &AnalyzeTools) -> Result<Analysis, UserEr
     // Declared before the process: on return (or when the future is dropped) the process
     // is released before the copy is deleted.
     let cookies = cookies_copy(url, tools)?;
-    let spec = CommandSpec::new(&tools.yt_dlp)
+    let spec = yt_dlp_command(tools)
         .args(analyze_args(
             url,
             tools,
             cookies.as_ref().map(CookieCopy::path),
         )?)
-        .env("PYTHONIOENCODING", "utf-8")
         .timeout(ANALYZE_TIMEOUT);
     interpret(&run(spec, MAX_JSON_BYTES).await?)
 }
@@ -415,13 +458,12 @@ pub async fn verify_links(
 ) -> Result<Option<Analysis>, UserError> {
     // Declared before the process, as in `analyze`.
     let cookies = cookies_copy(page_url, tools)?;
-    let spec = CommandSpec::new(&tools.yt_dlp)
+    let spec = yt_dlp_command(tools)
         .args(links_args(
             links,
             tools,
             cookies.as_ref().map(CookieCopy::path),
         )?)
-        .env("PYTHONIOENCODING", "utf-8")
         .timeout(ANALYZE_TIMEOUT);
     let output = run(spec, MAX_JSON_BYTES).await?;
     Ok(interpret_links(page_url, page_title, &output.stdout))
@@ -945,7 +987,12 @@ https://c.d",
         save_cookies(&root, "vimeo.com");
         let err = analyze("https://vimeo.com/1", &tools).await.unwrap_err();
         assert_eq!(err.message, YT_DLP_MISSING);
-        assert_eq!(std::fs::read_dir(root.join("temp")).unwrap().count(), 0);
+        // Only the folder for yt-dlp's own files stays.
+        let left: Vec<_> = std::fs::read_dir(root.join("temp"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["runtime"]);
         let _ = std::fs::remove_dir_all(root);
     }
 
@@ -1039,5 +1086,41 @@ https://c.d",
             elapsed < Duration::from_secs(5),
             "slow analysis: {elapsed:?}"
         );
+    }
+
+    /// Every run of yt-dlp must unpack itself in the app's folder: what is left there when it is
+    /// killed is cleaned at startup, in the user's `%TEMP%` it would stay forever.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn every_run_gets_the_temporary_folder_of_the_app() {
+        let root = std::env::temp_dir().join(format!("dv-runtime-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let yt_dlp = root.join("yt-dlp.cmd");
+        std::fs::write(
+            &yt_dlp,
+            "@echo off\r\n>>\"%~dp0temps.txt\" echo %TEMP%;%TMP%\r\n\
+             if exist \"%TEMP%\\\" >>\"%~dp0temps.txt\" echo exists\r\nexit /b 1\r\n",
+        )
+        .unwrap();
+        let tools = AnalyzeTools {
+            yt_dlp,
+            temp_dir: Some(root.join("temp")),
+            ..tools()
+        };
+        let link = "https://social.example/name/reel/a1/";
+        assert!(analyze(link, &tools).await.is_err());
+        let list = verify_links(SOCIAL, None, &links(&[link]), &tools).await;
+        assert_eq!(list.unwrap(), None);
+        assert!(crate::feed::fetch_feed(link, &tools).await.is_err());
+
+        let runtime = root.join("temp").join("runtime").display().to_string();
+        let run = format!("{runtime};{runtime}");
+        let temps = std::fs::read_to_string(root.join("temps.txt")).unwrap();
+        assert_eq!(
+            temps.lines().collect::<Vec<_>>(),
+            [&run, "exists", &run, "exists", &run, "exists"]
+        );
+        let _ = std::fs::remove_dir_all(root);
     }
 }
