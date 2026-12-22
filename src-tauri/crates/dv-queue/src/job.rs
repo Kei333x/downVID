@@ -141,6 +141,17 @@ fn panic_message(panic: &(dyn Any + Send)) -> String {
     }
 }
 
+/// Address of the video that a manual retry must look for again in the page, if any.
+async fn media_to_replace(inner: &Inner, id: &DownloadId) -> Option<String> {
+    match inner.store.media_to_replace(id).await {
+        Ok(address) => address,
+        Err(err) => {
+            log::warn!("download {id}: video to look for not read: {err}");
+            None
+        }
+    }
+}
+
 async fn execute(
     inner: &Arc<Inner>,
     mut row: DownloadRow,
@@ -151,13 +162,7 @@ async fn execute(
         !row.url.ends_with(test_hooks::PANIC_IN_EXECUTE),
         "test panic in the job's work"
     );
-    let to_replace = match inner.store.media_to_replace(&row.id).await {
-        Ok(address) => address,
-        Err(err) => {
-            log::warn!("download {}: video to look for not read: {err}", row.id);
-            None
-        }
-    };
+    let to_replace = media_to_replace(inner, &row.id).await;
     if row.title.is_none() || to_replace.is_some() {
         match run_analysis(inner, &row, to_replace.as_deref(), intent).await {
             Ok(title) => row.title = Some(title),
