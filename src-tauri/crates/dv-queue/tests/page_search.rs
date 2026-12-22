@@ -468,42 +468,59 @@ async fn retry_of_a_dialog_download_searches_the_page_again() {
 }
 
 /// The page also embeds a video from another site, which yt-dlp finds: if the video that was
-/// chosen cannot be found again, that one must not be downloaded in its place.
+/// chosen cannot be found again (it may have needed a click), that one must not be downloaded in
+/// its place. The old address is used as long as it works, and the title is never lost.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn retry_does_not_replace_the_found_video_with_an_embedded_one() {
-    let (h, search) = setup(
-        "page-retry-embed",
-        Answer::Nothing,
-        &[
-            ("FAKE_YTDLP_UNSUPPORTED", "nothing.example"),
-            ("FAKE_YTDLP_SCENARIO", "fail-network-then-ok"),
-            ("FAKE_YTDLP_FAILS", "1"),
-        ],
-    )
-    .await;
-    let mut config = h.config();
-    config.page_search = Some(search.clone());
-    let queue = h.start(config).await;
-    let new = from_dialog(&h, VIDEO, exact(Some("0"), None));
-    let id = queue.enqueue(new).await.unwrap().id;
-    h.sink.wait_status(&id, S::Error).await;
-    queue.retry(&id).await.unwrap();
-    h.sink.wait_count(&id, S::Error, 2).await;
-
-    assert_eq!(search.calls.load(Ordering::SeqCst), 1);
-    assert_eq!(h.invocations(), 1, "only the first attempt downloaded");
-    let error = h.row(&id).await.error.expect("saved error");
-    assert!(error.message.contains("Analyze"), "{}", error.message);
-    queue.shutdown().await;
+async fn retry_keeps_the_found_video_if_the_page_does_not_give_it_again() {
+    for (name, gone) in [
+        ("page-retry-embed", "nothing.example"),
+        ("page-retry-expired", "cdn.example"),
+    ] {
+        let (h, search) = setup(
+            name,
+            Answer::Nothing,
+            &[
+                ("FAKE_YTDLP_UNSUPPORTED", "nothing.example"),
+                ("FAKE_YTDLP_UNEXTRACTABLE", gone),
+                ("FAKE_YTDLP_SCENARIO", "fail-network-then-ok"),
+                ("FAKE_YTDLP_FAILS", "1"),
+            ],
+        )
+        .await;
+        let mut config = h.config();
+        config.page_search = Some(search.clone());
+        let queue = h.start(config).await;
+        let new = from_dialog(&h, VIDEO, exact(Some("0"), None));
+        let title = new.title.clone();
+        assert!(title.is_some());
+        let id = queue.enqueue(new).await.unwrap().id;
+        h.sink.wait_status(&id, S::Error).await;
+        queue.retry(&id).await.unwrap();
+        if gone == "cdn.example" {
+            h.sink.wait_count(&id, S::Error, 2).await;
+            assert_eq!(h.invocations(), 1, "only the first attempt downloaded");
+            let error = h.row(&id).await.error.expect("saved error");
+            assert!(error.message.contains("Analyze"), "{}", error.message);
+        } else {
+            h.sink.wait_status(&id, S::Done).await;
+            let last = urls(&h).pop();
+            assert_eq!(last, Some(format!("download {VIDEO}")));
+        }
+        assert_eq!(search.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(h.row(&id).await.title, title);
+        let address = h.store.media_url(&id).await.unwrap();
+        assert_eq!(address.as_deref(), Some(VIDEO));
+        queue.shutdown().await;
+    }
 }
 
 /// The dialog also searches the page when yt-dlp knows the site but fails to read it: the retry
 /// of such a download must search again too.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn retry_searches_again_after_a_failed_extraction() {
-    for (name, answer, end) in [
-        ("page-unextractable-found", Answer::Found, S::Done),
-        ("page-unextractable-nothing", Answer::Nothing, S::Error),
+    for (name, answer) in [
+        ("page-unextractable-found", Answer::Found),
+        ("page-unextractable-nothing", Answer::Nothing),
     ] {
         let (h, search) = setup(
             name,
@@ -523,13 +540,7 @@ async fn retry_searches_again_after_a_failed_extraction() {
         let id = queue.enqueue(new).await.unwrap().id;
         h.sink.wait_status(&id, S::Error).await;
         queue.retry(&id).await.unwrap();
-        if end == S::Done {
-            h.sink.wait_status(&id, S::Done).await;
-        } else {
-            h.sink.wait_count(&id, S::Error, 2).await;
-            let error = h.row(&id).await.error.expect("saved error");
-            assert!(error.message.contains("Analyze"), "{}", error.message);
-        }
+        h.sink.wait_status(&id, S::Done).await;
         assert_eq!(search.calls.load(Ordering::SeqCst), 1, "{name}");
         queue.shutdown().await;
     }

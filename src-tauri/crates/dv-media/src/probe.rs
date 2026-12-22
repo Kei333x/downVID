@@ -360,7 +360,8 @@ pub fn verify(
             found: report.format_names.clone(),
         });
     }
-    if report.duration_s.is_none_or(|d| d <= 0.0) {
+    // No duration at all is not a defect: live recordings (WebM, MKV) do not declare it.
+    if report.duration_s.is_some_and(|d| d <= 0.0) {
         problems.push(Problem::ZeroDuration);
     }
     if expect.thumbnail && !report.has_cover {
@@ -581,10 +582,7 @@ mod tests {
             [Problem::ZeroDuration]
         );
         zero.duration_s = None;
-        assert_eq!(
-            verify(&zero, &video(Container::Mp4), &NONE),
-            [Problem::ZeroDuration]
-        );
+        assert_eq!(verify(&zero, &video(Container::Mp4), &NONE), []);
 
         let got = verify(&webm, &video(Container::Webm), &ALL);
         assert_eq!(

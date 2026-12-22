@@ -484,11 +484,21 @@ async fn media_info_is_updated() {
     let missing = store.media_url(&DownloadId("x".to_owned())).await;
     assert!(matches!(missing, Err(StoreError::NotFound(_))));
 
-    // Retry: found video and title forgotten, only once.
-    assert!(store.forget_found_media(&row.id).await.expect("forget"));
-    assert_eq!(store.media_url(&row.id).await.expect("after forget"), None);
-    assert_eq!(get(&store, &row.id).await.title, None);
-    assert!(!store.forget_found_media(&row.id).await.expect("again"));
+    // Retry: the found video is to be looked for again, but nothing is lost meanwhile.
+    let before = store.media_url(&row.id).await.expect("url");
+    let title = get(&store, &row.id).await.title;
+    assert!(before.is_some() && title.is_some());
+    let to_replace = async || store.media_to_replace(&row.id).await.expect("replace");
+    assert_eq!(to_replace().await, None);
+    assert!(store.search_page_again(&row.id).await.expect("again"));
+    assert_eq!(to_replace().await, before);
+    assert_eq!(store.media_url(&row.id).await.expect("url"), before);
+    assert_eq!(get(&store, &row.id).await.title, title);
+    store.keep_found_media(&row.id).await.expect("keep");
+    assert_eq!(to_replace().await, None);
+    // Without a found video there is nothing to look for.
+    let plain = add(&store, "plain", 0, 1).await;
+    assert!(!store.search_page_again(&plain.id).await.expect("plain"));
 }
 
 #[tokio::test]

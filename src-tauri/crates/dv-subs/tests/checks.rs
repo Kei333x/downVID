@@ -692,6 +692,9 @@ async fn list_with_hidden_videos_still_gives_its_news() {
     env.set_list(&numbered(1..=43), Some(46));
     assert_eq!(env.check(&id).await.new_items, 1);
     assert_eq!(env.queued().await, ["v40", "v41", "v42", "v43"]);
+    // Many at once too: nothing was lost on the way.
+    env.set_list(&numbered(1..=63), Some(66));
+    assert_eq!(env.check(&id).await.new_items, 20);
     env.finish().await;
 }
 

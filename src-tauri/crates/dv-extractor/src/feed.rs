@@ -157,7 +157,7 @@ fn listing(url: &str) -> Listing {
         return Listing::Channel;
     };
     let host = url.host_str().unwrap_or_default();
-    if host == "youtube.com" || host.ends_with(".youtube.com") {
+    if host == "youtube.com" || host.ends_with(".youtube.com") || host == "youtu.be" {
         let list = url
             .query_pairs()
             .find(|(key, value)| key == "list" && !value.is_empty());
@@ -290,7 +290,8 @@ fn parse_entry(entry: &Value) -> Option<FeedItem> {
     })
 }
 
-/// `true` if the site says that the list has more items than those received.
+/// `true` if the site says that the list has many more items than those received: a page was lost.
+/// A few missing ones are videos that the list hides, and will never arrive.
 fn is_incomplete(root: &Value) -> bool {
     let received = root
         .get("entries")
@@ -298,7 +299,10 @@ fn is_incomplete(root: &Value) -> bool {
         .map_or(0, Vec::len);
     root.get("playlist_count")
         .and_then(Value::as_u64)
-        .is_some_and(|count| u64::try_from(received).is_ok_and(|received| received < count))
+        .is_some_and(|count| {
+            u64::try_from(received)
+                .is_ok_and(|received| count > received.saturating_add(CHECK_WINDOW.into()))
+        })
 }
 
 /// Reads the feed of `url`.
@@ -594,6 +598,8 @@ mod tests {
             ("https://www.youtube.com/playlist?list=PL123", false, true),
             ("https://music.youtube.com/playlist?list=PL123", false, true),
             ("https://www.youtube.com/watch?v=a&list=PL123", false, true),
+            ("https://youtu.be/a?si=x&list=PL123", false, true),
+            ("https://youtu.be/a", true, false),
             ("https://www.youtube.com/playlist?list=UU123", false, false),
             ("https://www.youtube.com/@channel/playlists", true, false),
             ("https://videos.example/people/name", true, false),
@@ -615,9 +621,11 @@ mod tests {
     }
 
     #[test]
-    fn list_is_incomplete_only_if_the_site_counts_more_items() {
+    fn list_is_incomplete_only_if_the_site_counts_many_more_items() {
         for (json, incomplete) in [
-            (r#"{"entries":[{},{}],"playlist_count":3}"#, true),
+            (r#"{"entries":[{},{}],"playlist_count":18}"#, true),
+            (r#"{"entries":[{},{}],"playlist_count":17}"#, false),
+            (r#"{"entries":[{},{}],"playlist_count":3}"#, false),
             (r#"{"entries":[{},{}],"playlist_count":2}"#, false),
             (r#"{"entries":[{},null],"playlist_count":2}"#, false),
             (r#"{"entries":[{}],"playlist_count":null}"#, false),

@@ -463,8 +463,8 @@ impl Queue {
 
     /// Manual retry of a download in error (consecutive failures reset).
     ///
-    /// A video found in the page is forgotten: the analysis looks for it again, because the
-    /// address may have expired. Automatic retries, instead, reuse it.
+    /// The analysis looks again for a video found in the page, because the address may have
+    /// expired. Automatic retries, instead, reuse it.
     pub async fn retry(&self, id: &DownloadId) -> Result<(), QueueError> {
         let mut control = self.inner.lock_open().await?;
         self.inner
@@ -472,7 +472,7 @@ impl Queue {
             .await?;
         // Still inside the control lock: the scheduler starts the job only after taking it, so
         // no job reads the row half-updated. Only after an accepted transition.
-        self.inner.store.forget_found_media(id).await?;
+        self.inner.store.search_page_again(id).await?;
         Ok(())
     }
 

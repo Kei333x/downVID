@@ -151,8 +151,15 @@ async fn execute(
         !row.url.ends_with(test_hooks::PANIC_IN_EXECUTE),
         "test panic in the job's work"
     );
-    if row.title.is_none() {
-        match run_analysis(inner, &row, intent).await {
+    let to_replace = match inner.store.media_to_replace(&row.id).await {
+        Ok(address) => address,
+        Err(err) => {
+            log::warn!("download {}: video to look for not read: {err}", row.id);
+            None
+        }
+    };
+    if row.title.is_none() || to_replace.is_some() {
+        match run_analysis(inner, &row, to_replace.as_deref(), intent).await {
             Ok(title) => row.title = Some(title),
             Err(end) => return end,
         }
@@ -257,9 +264,13 @@ async fn execute(
 
 /// Analysis of a download added without analysis: interruptible by an intent.
 /// Returns the title found.
+///
+/// `to_replace` is the address of a video found in the page earlier: if the page does not give it
+/// again (it may need a click to start) and that address still works, it stays.
 async fn run_analysis(
     inner: &Inner,
     row: &DownloadRow,
+    to_replace: Option<&str>,
     intent: &mut watch::Receiver<Option<Intent>>,
 ) -> Result<String, JobEnd> {
     let tools = inner.tools(&inner.download_options());
@@ -274,10 +285,20 @@ async fn run_analysis(
             // The analysis future is dropped: dropping the process terminates the tree.
             return Err(JobEnd::Interrupted);
         }
-        // An extractor without a title: a video found in the page, forgotten by a retry.
-        result = analyze_with_page(inner, page, &tools, row.extractor.is_some()) => result,
+        result = async {
+            let found = analyze_with_page(inner, page, &tools, to_replace.is_some()).await;
+            match to_replace {
+                Some(old) if !is_video(&found.0) && still_works(page, old, &tools).await => None,
+                _ => Some(found),
+            }
+        } => result,
     };
-    let (result, media_url) = result;
+    let Some((result, media_url)) = result else {
+        if let Err(err) = inner.store.keep_found_media(&row.id).await {
+            log::warn!("download {}: found video not confirmed: {err}", row.id);
+        }
+        return Ok(row.title.clone().unwrap_or_else(|| row.url.clone()));
+    };
     let info = match result {
         Ok(analysis) => match (analysis.result, item) {
             // The page has only one video left: it is not the one that was chosen.
@@ -311,6 +332,30 @@ async fn run_analysis(
         log::warn!("download {}: analysis data not saved: {err}", row.id);
     }
     Ok(info.title)
+}
+
+fn is_video(result: &Result<Analysis, UserError>) -> bool {
+    matches!(
+        result,
+        Ok(Analysis {
+            result: AnalyzeResult::Video(_),
+            ..
+        })
+    )
+}
+
+/// `true` if yt-dlp still reads the video at `address`, found earlier in `page`.
+async fn still_works(page: &str, address: &str, tools: &AnalyzeTools) -> bool {
+    is_video(&analyze(address, &tools_for(page, address, tools)).await)
+}
+
+/// The tools for an `address` found in `page`: see [`may_use_cookies`].
+fn tools_for(page: &str, address: &str, tools: &AnalyzeTools) -> AnalyzeTools {
+    let mut tools = tools.clone();
+    if !may_use_cookies(page, address) {
+        tools.cookies_dir = None;
+    }
+    tools
 }
 
 /// `true` if the cookies saved for the site of `address` may be used for a download that the user
@@ -405,11 +450,7 @@ async fn analyze_with_page(
     else {
         return (not_found(original, again), None);
     };
-    let mut tools = tools.clone();
-    if !may_use_cookies(url, &candidate.url) {
-        tools.cookies_dir = None;
-    }
-    match analyze(&candidate.url, &tools).await {
+    match analyze(&candidate.url, &tools_for(url, &candidate.url, tools)).await {
         Ok(Analysis {
             result: AnalyzeResult::Video(mut info),
             choices,

@@ -442,7 +442,7 @@ impl Store {
     ) -> Result<(), StoreError> {
         let result = sqlx::query(
             "UPDATE downloads SET extractor = ?, media_id = ?, title = ?, uploader = ?, \
-             duration_s = ?, thumbnail_url = ?, media_url = ? WHERE id = ?",
+             duration_s = ?, thumbnail_url = ?, media_url = ?, search_again = 0 WHERE id = ?",
         )
         .bind(&info.extractor)
         .bind(&info.media_id)
@@ -457,17 +457,35 @@ impl Store {
         ensure_found(result.rows_affected(), id)
     }
 
-    /// Forgets the video found in the page (and the title, which makes the analysis run again):
-    /// a retry looks for it again, because found addresses often expire. Returns `true` if
-    /// there was a found video.
-    pub async fn forget_found_media(&self, id: &DownloadId) -> Result<bool, StoreError> {
+    /// Asks to look again in the page for the video found there, because found addresses often
+    /// expire. Title and address stay until [`Self::set_media_info`] replaces them. Returns
+    /// `true` if there was a found video.
+    pub async fn search_page_again(&self, id: &DownloadId) -> Result<bool, StoreError> {
         let result = sqlx::query(
-            "UPDATE downloads SET media_url = NULL, title = NULL              WHERE id = ? AND media_url IS NOT NULL",
+            "UPDATE downloads SET search_again = 1 WHERE id = ? AND media_url IS NOT NULL",
         )
         .bind(&id.0)
         .execute(&self.pool)
         .await?;
         Ok(result.rows_affected() > 0)
+    }
+
+    /// Keeps the found video that [`Self::search_page_again`] asked to replace.
+    pub async fn keep_found_media(&self, id: &DownloadId) -> Result<(), StoreError> {
+        let result = sqlx::query("UPDATE downloads SET search_again = 0 WHERE id = ?")
+            .bind(&id.0)
+            .execute(&self.pool)
+            .await?;
+        ensure_found(result.rows_affected(), id)
+    }
+
+    /// Address of the found video to look for again, if [`Self::search_page_again`] asked for it.
+    pub async fn media_to_replace(&self, id: &DownloadId) -> Result<Option<String>, StoreError> {
+        let row = sqlx::query("SELECT media_url FROM downloads WHERE id = ? AND search_again = 1")
+            .bind(&id.0)
+            .fetch_optional(&self.pool)
+            .await?;
+        Ok(row.map(|row| row.try_get("media_url")).transpose()?)
     }
 
     /// Address to download for a download: the video found in the page, if any.
