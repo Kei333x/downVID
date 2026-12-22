@@ -38,14 +38,14 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
 
 | Path | Contents |
 |---|---|
-| `src/` | The interface. `app/` holds layout and providers, `features/<name>/` one folder per screen (`downloads`, `analyze`, `playlist`, `subscriptions`, `accounts`, `settings`), `i18n/` the English and Italian strings. |
+| `src/` | The interface. `app/` holds layout and providers, `features/<name>/` one folder per area (`downloads`, `analyze`, `playlist`, `subscriptions`, `accounts`, `components`, `settings`), `i18n/` the English and Italian strings. |
 | `src/bindings.ts` | Generated TypeScript types and command wrappers. |
 | `src-tauri/src/` | The Tauri application: thin `#[tauri::command]` functions in `api/`, typed events, window management. |
 | `src-tauri/crates/` | The Rust libraries listed below. |
 | `src-tauri/binaries/` | Helper executables, downloaded by `scripts/fetch-sidecars.ps1` (not stored in git). |
 | `src-tauri/sidecars.lock.json` | Pinned versions, URLs and SHA-256 checksums of the helper executables. |
-| `scripts/` | Checks, end-to-end and regression runners, fixture capture. |
-| `licenses/` | License texts of the bundled helper programs, shipped with the installer. |
+| `scripts/` | Checks, end-to-end and regression runners, fixture capture, helper download, license file generators. |
+| `licenses/` | License texts of the bundled helper programs and of the compiled-in libraries, plus the source locations of the helper programs (`SOURCES.md`). Shipped with the installer. |
 | `tests/fixtures/` | Sanitized samples of yt-dlp and ffprobe output used by the parser tests. |
 | `tests/e2e/` | End-to-end scenarios that drive the real application through the Chrome DevTools Protocol. |
 
@@ -60,13 +60,17 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
 | `dv-store` | SQLite persistence (history, queue state, subscriptions). |
 | `dv-subs` | Channel subscriptions and their periodic checks. |
 | `dv-sidecar` | Locating the helper executables, checking their versions and updating yt-dlp. |
-| `dv-auth` | Sign-in cookies: read from the sign-in WebView2 window, stored encrypted, exported to a temporary file for yt-dlp only while an analysis, a download or a subscription check needs them. |
+| `dv-auth` | Sign-in cookies: stored encrypted, exported to a temporary file for yt-dlp only while an analysis, a download or a subscription check needs them. The sign-in window they are read from is in `src-tauri/src/auth.rs`. |
 
 ## How a download flows
 
 1. The user pastes a link. The interface calls the `analyze_url` command (`analyzeUrl` in the bindings).
 2. `dv-extractor` runs `yt-dlp -J` and parses the result into a typed description of the available formats,
-   subtitles and playlist entries.
+   subtitles and playlist entries. If yt-dlp does not support the site, or only finds a video embedded from
+   another one, `src-tauri/src/capture.rs` opens the page in a separate WebView2 window and `capture.js` reports the
+   media files its player requests, or its links when the page is a list of videos. What the page reports is
+   untrusted: only `http(s)` addresses outside this computer are passed on to yt-dlp, and a "video" must have the
+   extension of a media file.
 3. The user picks quality and format, and the choice is turned into a yt-dlp format selector. With Smart Mode
    the saved preset is applied and the link is queued directly, without the dialog.
 4. `dv-queue` schedules the job, starts yt-dlp inside a Windows Job Object so that no helper process

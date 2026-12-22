@@ -23,6 +23,9 @@ keeps a queue, and remembers your choices.
 - **Audio only.** MP3, M4A, Opus, OGG, FLAC or WAV, at the source quality you choose.
 - **A real queue.** Pause, resume, cancel, retry, and download several items in parallel.
 - **Playlists and channels.** Load a whole playlist or channel and tick the items you want.
+- **Videos inside other pages.** When yt-dlp does not know a site, downVID opens the page in a hidden window and
+  looks for the video its player loads, or for a list of videos. If it needs a click to start, it shows you the window.
+- **Link lists.** Import many links at once from a text list.
 - **Subtitles.** Choose the languages; save them as separate files or embed them in the video.
 - **Smart Mode.** Set your preferred format once; after that a pasted link starts downloading immediately.
 - **Clipboard watcher** (optional, off by default). Copy a link and downVID offers to download it.
@@ -33,6 +36,8 @@ keeps a queue, and remembers your choices.
 - **Tidy files.** Metadata, cover art and chapters are embedded in the result where the format supports it.
 - **Self-updating engine.** yt-dlp is kept up to date from inside the app (automatic by default, can be turned
   off), so downloads keep working when sites change.
+- **Out of the way.** Closing the window keeps downVID in the tray (can be turned off), with Windows notifications when
+  a download ends and, if you want, start with Windows, a speed limit and an HTTP or SOCKS proxy.
 - **English and Italian**, light and dark theme, keyboard navigation and accessible labels.
 
 <p align="center">
@@ -91,8 +96,9 @@ pwsh scripts/e2e.ps1 -Build # end-to-end tests against the real application
 ## Privacy
 
 downVID has no telemetry and no account. Settings, download history and sign-in cookies are stored only on
-your computer. It connects to the sites you download from, and to GitHub to check for yt-dlp updates. The
-clipboard is read only if you turn the clipboard watcher on.
+your computer. It connects to the sites you download from (including their thumbnails), and to GitHub to check for
+yt-dlp updates. With a proxy set, all of this goes through it and thumbnails are not loaded. The clipboard is
+read only if you turn the clipboard watcher on.
 
 ## Responsible use
 

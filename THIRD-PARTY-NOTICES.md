@@ -30,10 +30,13 @@ endorsed by the FFmpeg, yt-dlp or Deno projects.
 
 Building downVID for yourself needs nothing more. If you publish an installer, you are redistributing the
 programs above and must comply with their licenses. The installer built from this repository ships `LICENSE`,
-this file, everything in `licenses/` and FFmpeg's `LICENSE.txt`, so the license texts and copyright notices
-travel with the binaries.
+this file, everything in `licenses/` and FFmpeg's `LICENSE.txt`.
 
-What remains your responsibility is the source of the GPL and LGPL components (the yt-dlp executable and
+That does not cover the libraries built into the FFmpeg DLLs (LAME, Opus, libvpx, dav1d and others; run
+`ffmpeg -buildconf` for the list). Their notices and, for the LGPL ones, their sources are not part of the build
+archive: collect them from the FFmpeg-Builds scripts at the pinned tag and ship them too.
+
+What also remains your responsibility is the source of the GPL and LGPL components (the yt-dlp executable and
 FFmpeg). Both licenses let you satisfy this by offering the corresponding source from a network location next
 to the binaries. `licenses/SOURCES.md` (bundled in the installer, generated from the pinned versions) lists the
 exact upstream source locations. They are upstream URLs that may disappear, so archive copies of those sources
