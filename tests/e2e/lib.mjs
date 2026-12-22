@@ -47,8 +47,16 @@ async function connectCdp(wsUrl, onException) {
       onException?.(d.params.exceptionDetails?.exception?.description ?? "exception");
     }
   };
+  ws.onclose = () => {
+    for (const settle of pending.values()) settle({ error: { message: "connection closed" } });
+    pending.clear();
+  };
   const send = (method, params = {}) =>
     new Promise((res, rej) => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        rej(new Error(`${method}: connection closed`));
+        return;
+      }
       const i = ++id;
       pending.set(i, (d) =>
         d.error ? rej(new Error(`${method}: ${d.error.message}`)) : res(d.result),
@@ -98,7 +106,8 @@ export class App {
           break;
         }
       }
-      if (this.child.exitCode !== null) throw new Error("the app exited immediately");
+      if (this.child.exitCode !== null)
+        throw new Error("the app exited immediately (is another downVID already running?)");
       await sleep(50);
     }
     if (!file) throw new Error("DevToolsActivePort missing");

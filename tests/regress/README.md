@@ -21,7 +21,7 @@ and saved in `src-tauri/target/regress-report.md`.
 
 ## Duration
 
-About 2 minutes for the whole list (about 35 downloads, almost all under 3 minutes of content; the longest
+About 2 minutes for the whole list (about 22 downloads, almost all under 3 minutes of content; the longest
 are the 10-minute videos). It depends on the network.
 
 ## Format of `tests/regress-urls.txt`

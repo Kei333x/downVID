@@ -4,7 +4,7 @@
 # (-Build compiles it with "pnpm tauri build --no-bundle"). Uses temporary profiles only.
 param(
   [switch]$Build,
-  [string]$Only = "",
+  [string[]]$Only = @(),
   [string]$Exe = ""
 )
 $ErrorActionPreference = "Stop"
@@ -21,7 +21,7 @@ foreach ($f in "yt-dlp-x86_64-pc-windows-msvc.exe", "deno-x86_64-pc-windows-msvc
 }
 
 $nodeArgs = @("tests/e2e/run.mjs", "--exe", $Exe)
-if ($Only) { $nodeArgs += @("--only", $Only) }
+if ($Only) { $nodeArgs += @("--only", ($Only -join ",")) }
 $before = @(Get-Process downvid -ErrorAction SilentlyContinue).Count
 node @nodeArgs
 $code = $LASTEXITCODE

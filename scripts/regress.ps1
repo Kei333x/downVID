@@ -28,6 +28,7 @@ try {
     $code = $LASTEXITCODE
 } finally {
     Pop-Location
+    Remove-Item Env:DV_REGRESS, Env:DV_REGRESS_FILTER, Env:DV_REGRESS_REPORT -ErrorAction SilentlyContinue
 }
 if (Test-Path $report) {
     Write-Host ''

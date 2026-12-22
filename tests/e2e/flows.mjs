@@ -42,7 +42,15 @@ const FALLBACK = {
 export function youtubeWorks(ytdlpExe) {
   const r = spawnSync(
     ytdlpExe,
-    ["--skip-download", "--no-warnings", "--print", "id", YOUTUBE.short.url],
+    [
+      "--ignore-config",
+      "--no-plugin-dirs",
+      "--skip-download",
+      "--no-warnings",
+      "--print",
+      "id",
+      YOUTUBE.short.url,
+    ],
     { encoding: "utf8", timeout: 90000 },
   );
   return r.status === 0 && r.stdout.trim() === "jNQXAC9IVRw";
@@ -55,9 +63,30 @@ export async function submitUrl(ui, url, button = "Analyze") {
   await ui.click("button", button);
 }
 
+const powershell = (command, env = {}) =>
+  spawnSync("powershell", ["-NoProfile", "-Command", command], {
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+  });
+
+let savedClipboard = null;
+
+/** Puts back the text that was in the clipboard before `pasteUrl` (other content cannot be restored). */
+export function restoreClipboard() {
+  if (!savedClipboard) return;
+  powershell(
+    "Set-Clipboard -Value ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:DVE2E_CLIPBOARD)))",
+    { DVE2E_CLIPBOARD: savedClipboard },
+  );
+  savedClipboard = null;
+}
+
 /** Real Ctrl+V outside text fields: copies the link to the clipboard and pastes it into the page. */
 export async function pasteUrl(ui, url) {
-  const r = spawnSync("powershell", ["-NoProfile", "-Command", `Set-Clipboard -Value '${url}'`]);
+  savedClipboard ??= powershell(
+    "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes([string](Get-Clipboard -Raw)))",
+  ).stdout.trim();
+  const r = powershell(`Set-Clipboard -Value '${url}'`);
   expect(r.status === 0, "Set-Clipboard failed");
   // Drops the focus from any field so the paste lands on a non-editable area.
   await ui.eval("document.activeElement?.blur?.()");

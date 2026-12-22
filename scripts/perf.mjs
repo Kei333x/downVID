@@ -9,6 +9,7 @@ const mode = process.argv[2] ?? "startup";
 const exe = process.argv[3] ?? path.resolve("src-tauri/target/release/downvid.exe");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const spawned = [];
+const UI_TIMEOUT_MS = 60000;
 
 function launch(root) {
   const appdata = path.join(root, "appdata");
@@ -137,6 +138,7 @@ async function startupRun(label, root) {
   const tCdp = Date.now() - t0;
   let tUi;
   for (;;) {
+    if (Date.now() - t0 > UI_TIMEOUT_MS) throw new Error("timeout: UI not mounted");
     try {
       const ok = await evaluate(
         `(async()=>{await ${invoke("ping")}; return document.getElementById('root')?.children.length>0})()`,
@@ -208,6 +210,7 @@ async function ramRun(root, urls) {
   const { child, t0, local } = launch(root);
   const { evaluate, ws } = await connect(local, t0);
   for (;;) {
+    if (Date.now() - t0 > UI_TIMEOUT_MS) throw new Error("timeout: no answer from the app");
     try {
       await evaluate(invoke("ping"));
       break;
@@ -304,6 +307,7 @@ try {
   }
 } catch (e) {
   console.error("ERROR", e);
+  process.exitCode = 1;
 } finally {
   for (const pid of spawned) killTree(pid);
   await sleep(2000);

@@ -2,12 +2,18 @@
 // Usage: node tests/e2e/run.mjs [--only 02,05] [--exe path\downvid.exe]
 // Starts downvid.exe with temporary APPDATA/LOCALAPPDATA/WEBVIEW2_USER_DATA_FOLDER, runs the scenarios
 // in tests/e2e/scenarios/*.mjs by driving the real window over CDP, and prints the summary.
-// Exit code: 0 if all scenarios pass, 1 otherwise.
+// Exit code: 0 if all scenarios pass and the page threw no exception, 1 otherwise, 2 for wrong arguments.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { closeSettings, openSettings, pickSources, saveSettings } from "./flows.mjs";
+import {
+  closeSettings,
+  openSettings,
+  pickSources,
+  restoreClipboard,
+  saveSettings,
+} from "./flows.mjs";
 import { App, killTree, sleep, Ui } from "./lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -22,7 +28,19 @@ const exe = path.resolve(
     process.env.DV_EXE ??
     path.join(repo, "src-tauri", "target", "release", "downvid.exe"),
 );
-const only = opt("--only")?.split(",");
+const only = opt("--only")
+  ?.split(/[,\s]+/)
+  .filter(Boolean)
+  .map((o) => (/^\d$/.test(o) ? `0${o}` : o));
+const scenarioFiles = fs
+  .readdirSync(path.join(here, "scenarios"))
+  .filter((f) => f.endsWith(".mjs"))
+  .sort();
+const unknown = only?.filter((o) => !scenarioFiles.some((f) => f.startsWith(o))) ?? [];
+if (only && (only.length === 0 || unknown.length > 0)) {
+  console.error(`--only matches no scenario: ${unknown.join(", ") || "(empty)"}`);
+  process.exit(2);
+}
 const ffprobeExe = path.join(repo, "src-tauri", "binaries", "ffmpeg", "ffprobe.exe");
 
 if (!fs.existsSync(exe)) {
@@ -86,21 +104,20 @@ async function baseline() {
 try {
   await app.start();
   await step("00 Setup: temporary folder and yt-dlp without automatic update", baseline);
-  const files = fs
-    .readdirSync(path.join(here, "scenarios"))
-    .filter((f) => f.endsWith(".mjs"))
-    .sort();
-  for (const f of files) {
+  // Without the temporary folder the scenarios would download into the user's real one.
+  if (!results[0].ok) throw new Error("setup failed, scenarios not run");
+  for (const f of scenarioFiles) {
     if (only && !only.some((o) => f.startsWith(o))) continue;
     const mod = (await import(pathToFileURL(path.join(here, "scenarios", f)).href)).default;
     await step(mod.name, () => mod.run(ctx));
   }
 } catch (e) {
-  results.push({ name: "App startup", ok: false, ms: 0, error: String(e.message ?? e) });
+  results.push({ name: "Run aborted", ok: false, ms: 0, error: String(e.message ?? e) });
   console.log(`FATAL ERROR: ${e.message ?? e}`);
 } finally {
   const errors = app.pageErrors;
   app.stop();
+  restoreClipboard();
   await sleep(1500);
   // To be safe: no process left behind.
   if (app.child) killTree(app.child.pid);
@@ -131,5 +148,5 @@ try {
       ? `WARNING: temporary folder not deleted: ${root}`
       : "Temporary folder deleted.",
   );
-  process.exitCode = ok === results.length && results.length > 0 ? 0 : 1;
+  process.exitCode = ok === results.length && results.length > 0 && errors.length === 0 ? 0 : 1;
 }

@@ -356,6 +356,8 @@ try {
                 $prev = $old.sidecars | Where-Object { $_.name -eq $e.name -and $_.source.url -eq $e.source.url }
                 if ($prev) {
                     if ($e.archive) { $e.archive.sha256 = $prev.archive.sha256 }
+                    # FFmpeg's file list comes from the archive: reuse the locked one instead of downloading it again.
+                    if ($e.binaries.Count -eq 0) { $e.binaries = @($prev.binaries); continue }
                     foreach ($b in $e.binaries) { $pb = $prev.binaries | Where-Object file -eq $b.file; if ($pb) { $b.sha256 = $pb.sha256 } }
                 }
             }

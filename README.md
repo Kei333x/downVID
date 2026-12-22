@@ -53,7 +53,7 @@ per-user NSIS installer that needs no administrator rights.
 You need:
 
 - [Rust](https://rustup.rs) 1.90 or newer, with the Visual Studio Build Tools ("Desktop development with C++" workload);
-- [Node.js](https://nodejs.org) 22.12 or newer with [pnpm](https://pnpm.io) 10;
+- [Node.js](https://nodejs.org) 22.22.2 or newer in the 22.x line, 24.15 or newer in the 24.x line, or 26 and later, with [pnpm](https://pnpm.io) 10;
 - PowerShell 7.
 
 ```powershell
