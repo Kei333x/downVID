@@ -120,7 +120,8 @@ export const en: Translations = {
     fromNumber: "From #",
     toNumber: "to #",
     selectRange: "Select range",
-    selectedCount: "{{count}} selected",
+    selectedCount_one: "{{count}} selected",
+    selectedCount_other: "{{count}} selected",
     itemsGroup: "Playlist items",
     pageLinksNotice:
       "Videos found on the page: the list may be incomplete. Only videos visible without signing in are shown.",

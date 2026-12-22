@@ -4,6 +4,8 @@ import { cn } from "@/lib/cn";
 interface ModalProps {
   title: string;
   onClose: () => void;
+  /** `false` while a request is pending: `Esc` does not close the dialog. */
+  dismissible?: boolean;
   children: ReactNode;
   className?: string;
   /**
@@ -25,7 +27,14 @@ function focusableIn(root: HTMLElement): HTMLElement[] {
  * guarantee it), `Esc` closes it and on close the focus returns to the element that opened it.
  * It is mounted only while open: unmounting it closes it.
  */
-export function Modal({ title, onClose, children, className, restoreFocusTo }: ModalProps) {
+export function Modal({
+  title,
+  onClose,
+  dismissible = true,
+  children,
+  className,
+  restoreFocusTo,
+}: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   // Read on first render: at that point the focus is still on the originating element.
@@ -41,7 +50,9 @@ export function Modal({ title, onClose, children, className, restoreFocusTo }: M
       else dialog.setAttribute("open", "");
     }
     const keepFocusInside = () => {
-      if (!dialog.contains(document.activeElement)) {
+      const active = document.activeElement;
+      // A button disabled while focused loses the focus (to `body`), and with it `Esc`.
+      if (!dialog.contains(active) || active?.matches(":disabled")) {
         (focusableIn(dialog)[0] ?? dialog).focus();
       }
     };
@@ -49,7 +60,12 @@ export function Modal({ title, onClose, children, className, restoreFocusTo }: M
     // The content can change while the dialog is open (e.g. "Analyzing…" -> qualities):
     // if the focused element is removed, the focus would fall on `body`, outside the dialog.
     const observer = new MutationObserver(keepFocusInside);
-    observer.observe(dialog, { childList: true, subtree: true });
+    observer.observe(dialog, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["disabled"],
+    });
     return () => {
       observer.disconnect();
       if (opener instanceof HTMLElement && opener.isConnected) {
@@ -67,7 +83,7 @@ export function Modal({ title, onClose, children, className, restoreFocusTo }: M
   const onKeyDown = (e: KeyboardEvent<HTMLDialogElement>) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      onClose();
+      if (dismissible) onClose();
       return;
     }
     if (e.key !== "Tab") return;
@@ -92,7 +108,15 @@ export function Modal({ title, onClose, children, className, restoreFocusTo }: M
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      onCancel={(e) => {
+        if (!dismissible) e.preventDefault();
+      }}
+      onClose={(e) => {
+        // The browser can close a dialog even after a cancelled `Esc`: it is reopened.
+        if (dismissible) onClose();
+        else if (typeof e.currentTarget.showModal === "function") e.currentTarget.showModal();
+        else e.currentTarget.setAttribute("open", "");
+      }}
       onKeyDown={onKeyDown}
       className={cn(
         "m-auto w-[min(40rem,92vw)] rounded-card border border-line-strong bg-surface p-5 text-fg shadow-xl backdrop:bg-black/50",

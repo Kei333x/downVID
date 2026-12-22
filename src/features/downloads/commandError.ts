@@ -16,7 +16,11 @@ type CommandResult<T> = { status: "ok"; data: T } | { status: "error"; error: Us
 
 /** Extracts the value from a command result or throws `CommandError`. */
 export function unwrap<T>(result: CommandResult<T>): T {
-  if (result.status === "error") throw new CommandError(result.error);
+  if (result.status === "error") {
+    // The IPC layer can fail before reaching the command and reject with a plain string.
+    const error: unknown = result.error;
+    throw new CommandError(typeof error === "string" ? toUserError(error) : result.error);
+  }
   return result.data;
 }
 

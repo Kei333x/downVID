@@ -58,6 +58,13 @@ export default {
       rows[0].buttons.some((b) => b.startsWith("Open:")),
       "Open button missing",
     );
+    const usual = await ui.rowBox();
+    expect(usual.height >= 101 && usual.outside === 0, `row box: ${JSON.stringify(usual)}`);
+    const tall = await ui.rowBox(200);
+    expect(
+      tall.height > 200 && tall.outside === 0 && !tall.overlap,
+      `the row does not grow with its content: ${JSON.stringify(tall)}`,
+    );
     await ui.clearRows();
     expect((await ui.rows()).length === 0, "the list should be empty after removal");
   },

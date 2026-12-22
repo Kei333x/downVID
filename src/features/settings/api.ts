@@ -1,5 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { commands, type Settings_Deserialize, type SettingsError } from "@/bindings";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  commands,
+  type Settings_Deserialize,
+  type Settings_Serialize,
+  type SettingsError,
+} from "@/bindings";
 import { toUserError, unwrap } from "../downloads/commandError";
 import { useNotice } from "../downloads/store";
 
@@ -46,17 +51,31 @@ export function useSettings() {
 /**
  * Saves the settings. On success the cache takes the ones returned by the backend
  * (already normalized); if they are invalid the error is a `SettingsFormError` with a message per field.
+ * Saves run one at a time and `build` reads the cache only when its turn comes, so none of them
+ * writes back values that another one has just changed.
  */
-export function useSaveSettings() {
+function useSaveMutation<T>(build: (input: T, client: QueryClient) => Settings_Deserialize) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (settings: Settings_Deserialize) => {
-      const result = await commands.setSettings(settings);
+    scope: { id: "settings" },
+    mutationFn: async (input: T) => {
+      const result = await commands.setSettings(build(input, client));
       if (result.status === "error") throw new SettingsFormError(result.error);
       return result.data;
     },
     onSuccess: (saved) => client.setQueryData(SETTINGS_KEY, saved),
   });
+}
+
+const cachedSettings = (client: QueryClient) =>
+  client.getQueryData<Settings_Serialize>(SETTINGS_KEY);
+
+/** Saves the Settings form. Smart Mode is not part of it: the current value is kept. */
+export function useSaveSettings() {
+  return useSaveMutation((settings: Settings_Deserialize, client) => ({
+    ...settings,
+    smartMode: cachedSettings(client)?.smartMode ?? settings.smartMode,
+  }));
 }
 
 /** "Browse…": folder selection. `null` = canceled. */
@@ -69,7 +88,11 @@ export function usePickFolder() {
 /** Smart Mode: current state and a toggle that saves `smartMode` immediately. */
 export function useSmartMode() {
   const { data } = useSettings();
-  const save = useSaveSettings();
+  const save = useSaveMutation((smartMode: boolean, client) => {
+    const current = cachedSettings(client);
+    if (!current) throw new Error("settings not loaded");
+    return { ...current, smartMode };
+  });
   const setNotice = useNotice((s) => s.setError);
   return {
     loaded: data !== undefined,
@@ -78,17 +101,14 @@ export function useSmartMode() {
     toggle: () => {
       if (!data) return;
       setNotice(null);
-      save.mutate(
-        { ...data, smartMode: !data.smartMode },
-        {
-          onError: (error) =>
-            setNotice(
-              error instanceof SettingsFormError
-                ? { code: "unknown", message: error.message, detail: null }
-                : toUserError(error),
-            ),
-        },
-      );
+      save.mutate(!data.smartMode, {
+        onError: (error) =>
+          setNotice(
+            error instanceof SettingsFormError
+              ? { code: "unknown", message: error.message, detail: null }
+              : toUserError(error),
+          ),
+      });
     },
   };
 }

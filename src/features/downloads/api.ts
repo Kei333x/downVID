@@ -5,7 +5,7 @@ import { i18n } from "@/i18n";
 import { useSettings } from "../settings/api";
 import { downloadsKey } from "./cache";
 import { toUserError, unwrap } from "./commandError";
-import { cancelScheduledInvalidate, DownloadEventBatcher } from "./eventBatch";
+import { cancelScheduledInvalidate, DownloadEventBatcher, reread } from "./eventBatch";
 import { useAnalyzeTarget, useNotice, useToast } from "./store";
 
 const PAGE_SIZE = 50;
@@ -34,14 +34,16 @@ export function useDownloadEvents() {
     let disposed = false;
     const batcher = new DownloadEventBatcher(client);
     const unlisteners: Array<() => void> = [];
+    const ready: Promise<void>[] = [];
     const track = (pending: Promise<() => void>) => {
-      pending.then(
+      const done = pending.then(
         (unlisten) => {
           if (disposed) unlisten();
           else unlisteners.push(unlisten);
         },
         () => {},
       );
+      ready.push(done);
     };
 
     track(events.downloadAdded.listen((e) => batcher.added(e.payload.row)));
@@ -62,6 +64,11 @@ export function useDownloadEvents() {
         batcher.patch(id, { progress, bytesDone, bytesTotal, speedBps, etaS }, false);
       }),
     );
+
+    // Changes made before the listeners were in place sent no event.
+    void Promise.all(ready).then(() => {
+      if (!disposed) reread(client);
+    });
 
     return () => {
       disposed = true;

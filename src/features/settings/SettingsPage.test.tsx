@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createQueryClient } from "@/app/queryClient";
 import type { Settings_Serialize } from "@/bindings";
 import { setLanguage } from "@/i18n";
+import { useSmartMode } from "./api";
 import { useApplyAppearance } from "./appearance";
 import { makeSettings } from "./fixtures";
 import { SettingsPage } from "./SettingsPage";
@@ -243,5 +245,57 @@ describe("SettingsPage", () => {
     fireEvent.change(within(document.body).getByLabelText("Theme"), { target: { value: "light" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(document.documentElement.classList.contains("dark")).toBe(false));
+  });
+});
+
+describe("SettingsPage: saving does not overwrite newer values", () => {
+  const delayedEcho = () =>
+    mocks.setSettings.mockImplementation(async (s: Settings_Serialize) => {
+      await new Promise((r) => setTimeout(r, 50));
+      return { status: "ok", data: { ...makeSettings(), ...s } };
+    });
+
+  it("keeps what was typed while the save was running", async () => {
+    delayedEcho();
+    renderPage();
+    const proxy = (await screen.findByLabelText("Proxy")) as HTMLInputElement;
+    fireEvent.change(screen.getByLabelText("Concurrent downloads (1–10)"), {
+      target: { value: "07" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Saving…" });
+    fireEvent.change(proxy, { target: { value: "http://typed:1" } });
+    await screen.findByText("Settings saved.");
+    expect(proxy.value).toBe("http://typed:1");
+    // Fields left alone take the normalized value returned by the backend.
+    expect((screen.getByLabelText("Concurrent downloads (1–10)") as HTMLInputElement).value).toBe(
+      "7",
+    );
+  });
+
+  it("does not revert a Smart Mode toggle still being saved", async () => {
+    delayedEcho();
+    mocks.getSettings.mockResolvedValue({ status: "ok", data: makeSettings() });
+    function Both() {
+      const smart = useSmartMode();
+      return (
+        <>
+          <button type="button" onClick={smart.toggle} disabled={!smart.loaded}>
+            toggle
+          </button>
+          <SettingsPage onBack={vi.fn()} />
+        </>
+      );
+    }
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Both />
+      </QueryClientProvider>,
+    );
+    const save = await screen.findByRole("button", { name: "Save" });
+    fireEvent.click(screen.getByRole("button", { name: "toggle" }));
+    fireEvent.click(save);
+    await screen.findByText("Settings saved.");
+    expect(mocks.setSettings.mock.calls.map((c) => c[0].smartMode)).toEqual([true, true]);
   });
 });

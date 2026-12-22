@@ -47,3 +47,28 @@ describe("DownloadsList: focus", () => {
     expect(document.activeElement).toBe(screen.getByRole("list"));
   });
 });
+
+describe("DownloadsList: row height", () => {
+  it("places each row after the measured height of the previous one", () => {
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.hasAttribute("data-index") ? 200 : 600;
+      },
+    });
+    const rows = [makeRow({ id: "a", title: "One" }), makeRow({ id: "b", title: "Two" })];
+    const { container } = render(
+      <DownloadsList
+        rows={rows}
+        selectedId={null}
+        hasMore={false}
+        onLoadMore={vi.fn()}
+        onSelect={vi.fn()}
+        onAction={vi.fn()}
+      />,
+    );
+    const second = container.querySelectorAll('[role="listitem"]')[1]?.parentElement;
+    expect(second?.style.transform).toBe("translateY(200px)");
+    expect(second?.style.height).toBe("");
+  });
+});

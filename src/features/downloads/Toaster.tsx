@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useTranslation } from "@/i18n";
 import { useSmartEnqueue } from "./api";
@@ -20,10 +20,30 @@ export function Toaster({ onAnalyze }: ToasterProps) {
 
   // The timer is suspended while the pointer or focus is on the notice (WCAG 2.2.1): on resume
   // it restarts from zero, so someone reading or about to press an action does not see it vanish.
-  const [paused, setPaused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = hovered || focused;
 
   const id = toast?.id;
   const kind = toast?.kind;
+
+  // An action removes the focused button without any blur event: the pause is lifted here and the
+  // focus goes back to where it was before entering the notice.
+  const hadFocus = useRef(false);
+  const returnTo = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (id === undefined) setHovered(false);
+    const active = document.activeElement;
+    if (!hadFocus.current || (active !== null && active !== document.body)) return;
+    hadFocus.current = false;
+    setFocused(false);
+    const previous = returnTo.current;
+    const target =
+      previous instanceof HTMLElement && previous.isConnected && previous !== document.body
+        ? previous
+        : document.querySelector<HTMLElement>("main h1");
+    target?.focus();
+  }, [id]);
   useEffect(() => {
     if (id === undefined || paused) return;
     const timer = setTimeout(
@@ -39,11 +59,18 @@ export function Toaster({ onAnalyze }: ToasterProps) {
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      onMouseEnter={() => setPaused(true)}
-      onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) returnTo.current = e.relatedTarget;
+        hadFocus.current = true;
+        setFocused(true);
+      }}
       onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false);
+        // React delivers no blur for a button it removes itself: that is left to the effect above.
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        hadFocus.current = false;
+        setFocused(false);
       }}
     >
       {toast ? <ToastCard toast={toast} onAnalyze={onAnalyze} /> : null}

@@ -45,3 +45,11 @@ describe("toUserError", () => {
     expect(toUserError(undefined).message).not.toBe("");
   });
 });
+
+describe("toInt", () => {
+  it("reads the whole text as a number and requires an integer", () => {
+    expect(toInt("1e3")).toBe(1000);
+    expect(toInt(" 500 ")).toBe(500);
+    for (const bad of ["1.5", "12abc", "", "-1", "4294967296"]) expect(toInt(bad)).toBe(0);
+  });
+});

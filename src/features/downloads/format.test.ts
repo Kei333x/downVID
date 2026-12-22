@@ -103,3 +103,12 @@ describe("rowActions", () => {
     expect(rowActions("canceled")).toEqual(["remove"]);
   });
 });
+
+describe("formatBytes at a unit boundary", () => {
+  it("moves to the next unit when the rounded value reaches 1024", () => {
+    expect(formatBytes(1048570)).toBe("1.0 MB");
+    expect(formatBytes(1024 ** 3 - 1)).toBe("1.0 GB");
+    expect(formatBytes(1023.7)).toBe("1.0 KB");
+    expect(formatBytes(1023)).toBe("1,023 B");
+  });
+});

@@ -10,7 +10,7 @@ import { toUserError } from "../downloads/commandError";
 import { SettingsFormError, usePickFolder, useSaveSettings, useSettings } from "./api";
 import { usePreviewAppearance } from "./appearance";
 import { Check, CONTROL, errorsFor, Field, Section } from "./fields";
-import { type FormState, fromSettings, toSettings, unmatchedErrors } from "./formState";
+import { type FormState, fromSettings, mergeSaved, toSettings, unmatchedErrors } from "./formState";
 import {
   asVideo,
   audioPresetOf,
@@ -76,9 +76,10 @@ function SettingsForm({ settings }: { settings: Settings_Serialize }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     setJustSaved(false);
-    save.mutate(toSettings(form), {
+    const submitted = form;
+    save.mutate(toSettings(submitted), {
       onSuccess: (saved) => {
-        setForm(fromSettings(saved));
+        setForm((current) => mergeSaved(current, submitted, saved));
         setJustSaved(true);
       },
     });

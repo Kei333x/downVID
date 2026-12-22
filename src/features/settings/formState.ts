@@ -28,6 +28,27 @@ export function fromSettings(settings: Settings_Serialize): FormState {
   };
 }
 
+function keepEdits<T extends object>(current: T, submitted: T, saved: T): T {
+  const merged = { ...saved };
+  for (const key in current) {
+    if (current[key] !== submitted[key]) merged[key] = current[key];
+  }
+  return merged;
+}
+
+/** The form after a save: what was edited while it ran stays, the rest takes the saved values. */
+export function mergeSaved(
+  current: FormState,
+  submitted: FormState,
+  saved: Settings_Serialize,
+): FormState {
+  const next = fromSettings(saved);
+  return {
+    ...keepEdits(current, submitted, next),
+    draft: keepEdits(current.draft, submitted.draft, next.draft),
+  };
+}
+
 const U32_MAX = 4_294_967_295;
 
 function blankToNull(text: string | null): string | null {
@@ -37,8 +58,8 @@ function blankToNull(text: string | null): string | null {
 
 /** An unreadable or negative number, or one beyond `u32`, becomes 0, which the backend rejects with a message next to the field. */
 export function toInt(text: string): number {
-  const value = Number.parseInt(text, 10);
-  return Number.isNaN(value) || value < 0 || value > U32_MAX ? 0 : value;
+  const value = Number(text.trim());
+  return Number.isInteger(value) && value >= 0 && value <= U32_MAX ? value : 0;
 }
 
 /** The settings to send to `setSettings`. */

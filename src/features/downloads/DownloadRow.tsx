@@ -91,7 +91,7 @@ export function DownloadRow({
       onClick={() => onSelect(row.id)}
       onDoubleClick={row.status === "done" ? () => onAction("open", row) : undefined}
       className={cn(
-        "flex h-full items-center gap-4 rounded-card border bg-surface p-3.5",
+        "flex min-h-[102px] items-center gap-4 rounded-card border bg-surface p-3.5",
         row.status === "error" ? "border-danger-line" : "border-line",
         // Accent bar on the left: the background alone does not reach 3:1 (WCAG 1.4.11).
         selected && "bg-selected shadow-[inset_4px_0_0_0_var(--color-accent)]",
@@ -162,6 +162,7 @@ export function DownloadRow({
       </div>
       <div
         ref={actionsRef}
+        onDoubleClick={(e) => e.stopPropagation()}
         onFocus={() => {
           hadFocus.current = true;
         }}

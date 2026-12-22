@@ -80,7 +80,7 @@ describe("ComponentsSection", () => {
     await screen.findByText("2026.01.01");
     fireEvent.click(screen.getByRole("button", { name: "Update yt-dlp" }));
     await screen.findByText("yt-dlp updated from 2026.01.01 to 2026.02.02");
-    expect(screen.queryByText(/Riavvia downVID/)).toBeNull();
+    expect(screen.queryByText(/Restart downVID/)).toBeNull();
     await waitFor(() => expect(mocks.sidecarStatus).toHaveBeenCalledTimes(2));
   });
 

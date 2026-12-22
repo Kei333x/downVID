@@ -18,6 +18,13 @@ interface Pending {
 
 const invalidateTimers = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
 
+/** Reads the lists again. A read already running may hold older data: it is discarded. */
+export function reread(client: QueryClient) {
+  // Without the cancel, a first read (no data yet) would be joined instead of restarted.
+  void client.cancelQueries({ queryKey: DOWNLOADS_KEY });
+  void client.invalidateQueries({ queryKey: DOWNLOADS_KEY });
+}
+
 /** Re-reads the lists shortly; several close requests become a single read. */
 export function scheduleInvalidate(client: QueryClient) {
   if (invalidateTimers.has(client)) return;
@@ -25,7 +32,7 @@ export function scheduleInvalidate(client: QueryClient) {
     client,
     setTimeout(() => {
       invalidateTimers.delete(client);
-      void client.invalidateQueries({ queryKey: DOWNLOADS_KEY });
+      reread(client);
     }, INVALIDATE_DELAY_MS),
   );
 }

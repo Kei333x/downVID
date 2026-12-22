@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Account } from "@/bindings";
 import { AccountsSection } from "./AccountsSection";
-import { useLoginRequest } from "./store";
+import { useLoginRequest, useLoginWindow } from "./store";
 
 const mocks = vi.hoisted(() => ({
   openLoginWindow: vi.fn(),
@@ -37,6 +37,7 @@ beforeEach(() => {
   mocks.openLoginWindow.mockResolvedValue(ok(null));
   mocks.cancelLogin.mockResolvedValue(ok(null));
   useLoginRequest.getState().clear();
+  useLoginWindow.setState({ pendingDomain: null });
 });
 
 afterEach(cleanup);
@@ -210,5 +211,62 @@ describe("AccountsSection", () => {
     );
     expect(await screen.findByText(/\(instagram\.com\)/)).toBeTruthy();
     expect(useLoginRequest.getState().site).toBeNull();
+  });
+});
+
+describe("AccountsSection: leaving while the sign-in window is open", () => {
+  async function openVimeo() {
+    const view = renderSection();
+    fireEvent.change(await screen.findByLabelText("Add account"), {
+      target: { value: "vimeo.com" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    return view;
+  }
+
+  it("the confirmation is there again on return", async () => {
+    const view = await openVimeo();
+    await screen.findByRole("button", { name: "I've signed in" });
+    view.unmount();
+    renderSection();
+    expect(await screen.findByRole("button", { name: "I've signed in" })).toBeTruthy();
+  });
+
+  it("also when the window opens after leaving", async () => {
+    let opened: (value: unknown) => void = () => {};
+    mocks.openLoginWindow.mockReturnValue(new Promise((r) => (opened = r)));
+    const view = await openVimeo();
+    await waitFor(() => expect(mocks.openLoginWindow).toHaveBeenCalled());
+    view.unmount();
+    await act(async () => opened(ok(null)));
+    renderSection();
+    expect(await screen.findByRole("button", { name: "I've signed in" })).toBeTruthy();
+  });
+});
+
+describe("AccountsSection: focus while deleting", () => {
+  const trigger = () => screen.getByRole("button", { name: "Delete the account youtube.com" });
+
+  async function ask() {
+    renderSection();
+    const button = await screen.findByRole("button", { name: "Delete the account youtube.com" });
+    button.focus();
+    fireEvent.click(button);
+  }
+
+  it("goes to the confirmation and back on cancel", async () => {
+    await ask();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("goes to the add field once the account is gone", async () => {
+    mocks.removeAccount.mockResolvedValue(ok(null));
+    await ask();
+    mocks.listAccounts.mockResolvedValue(ok([]));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await screen.findByText("No saved accounts.");
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Add account")));
   });
 });

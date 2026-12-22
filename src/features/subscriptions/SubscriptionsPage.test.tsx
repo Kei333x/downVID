@@ -7,6 +7,7 @@ import {
   renderHook,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +16,7 @@ import { useToast } from "../downloads/store";
 import { useSubscriptionEvents } from "./api";
 import { makeSubscription } from "./fixtures";
 import { SubscriptionsPage } from "./SubscriptionsPage";
+import { CHECK_TIMEOUT_MS, useChecking } from "./store";
 
 const mocks = vi.hoisted(() => {
   const handlers: Array<(event: { payload: unknown }) => Promise<void> | void> = [];
@@ -53,12 +55,24 @@ function newClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
+function Harness() {
+  // As in the app, where `subs://checked` is listened to at the top.
+  useSubscriptionEvents();
+  return <SubscriptionsPage onBack={vi.fn()} />;
+}
+
+async function emitChecked(id: string, error: unknown = null) {
+  await act(async () => {
+    await mocks.handlers[0]?.({ payload: { checked: { id, newItems: 0, error } } });
+  });
+}
+
 function renderPage(subs: Subscription_Serialize[]) {
   mocks.commands.listSubscriptions.mockResolvedValue(ok(subs));
   const Wrapper = wrapper(newClient());
   render(
     <Wrapper>
-      <SubscriptionsPage onBack={vi.fn()} />
+      <Harness />
     </Wrapper>,
   );
 }
@@ -67,6 +81,7 @@ beforeEach(() => {
   for (const fn of Object.values(mocks.commands)) fn.mockReset();
   mocks.handlers.length = 0;
   useToast.setState({ toast: null });
+  useChecking.getState().clear();
 });
 afterEach(cleanup);
 
@@ -113,7 +128,7 @@ describe("SubscriptionsPage", () => {
     const sub = makeSubscription();
     mocks.commands.checkSubscriptionNow.mockResolvedValue(ok(null));
     renderPage([sub]);
-    fireEvent.click(await screen.findByRole("button", { name: "Check now" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Check now: / }));
     await waitFor(() => expect(mocks.commands.checkSubscriptionNow).toHaveBeenCalledWith(sub.id));
   });
 
@@ -123,18 +138,21 @@ describe("SubscriptionsPage", () => {
     let finish: (value: unknown) => void = () => {};
     mocks.commands.checkSubscriptionNow.mockReturnValue(new Promise((r) => (finish = r)));
     renderPage([first, second]);
-    const buttons = await screen.findAllByRole("button", { name: "Check now" });
+    const buttons = await screen.findAllByRole("button", { name: /^Check now: / });
     fireEvent.click(buttons[0] as HTMLElement);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Checking…" })).toBeTruthy());
-    const others = screen.getAllByRole("button", { name: "Check now" }) as HTMLButtonElement[];
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Checking…: / })).toBeTruthy());
+    const others = screen.getAllByRole("button", { name: /^Check now: / }) as HTMLButtonElement[];
     expect(others).toHaveLength(1);
     expect(others[0]?.disabled).toBe(true);
     fireEvent.click(others[0] as HTMLElement);
     expect(mocks.commands.checkSubscriptionNow).toHaveBeenCalledTimes(1);
+    // The command only wakes the scheduler: the check ends with its event.
     await act(async () => finish(ok(null)));
+    expect(screen.getByRole("button", { name: /^Checking…: / })).toBeTruthy();
+    await emitChecked("s1");
     await waitFor(() =>
       expect(
-        (screen.getAllByRole("button", { name: "Check now" }) as HTMLButtonElement[]).every(
+        (screen.getAllByRole("button", { name: /^Check now: / }) as HTMLButtonElement[]).every(
           (b) => !b.disabled,
         ),
       ).toBe(true),
@@ -145,7 +163,7 @@ describe("SubscriptionsPage", () => {
     const sub = makeSubscription();
     mocks.commands.removeSubscription.mockResolvedValue(ok(null));
     renderPage([sub]);
-    const opener = await screen.findByRole("button", { name: "Remove" });
+    const opener = await screen.findByRole("button", { name: /^Remove: / });
     opener.focus();
     fireEvent.click(opener);
     const dialog = await screen.findByRole("dialog", { name: "Delete the subscription?" });
@@ -155,7 +173,7 @@ describe("SubscriptionsPage", () => {
     mocks.commands.listSubscriptions.mockResolvedValue(ok([]));
     if (confirm) fireEvent.click(confirm);
     await waitFor(() => expect(mocks.commands.removeSubscription).toHaveBeenCalledWith(sub.id));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Remove" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Remove: / })).toBeNull());
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });
 
@@ -163,7 +181,7 @@ describe("SubscriptionsPage", () => {
     const sub = makeSubscription();
     mocks.commands.removeSubscription.mockResolvedValue(ok(null));
     renderPage([sub]);
-    fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Remove: / }));
     await act(async () => {});
     expect(mocks.commands.removeSubscription).not.toHaveBeenCalled();
     const dialog = await screen.findByRole("dialog", { name: "Delete the subscription?" });
@@ -233,7 +251,7 @@ describe("SubscriptionsPage", () => {
     const sub = makeSubscription();
     mocks.commands.updateSubscription.mockResolvedValue(ok(sub));
     renderPage([sub]);
-    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Edit: / }));
     expect(screen.queryByLabelText("Channel or playlist link")).toBeNull();
     expect(screen.queryByLabelText(/On the first check, also download/)).toBeNull();
     fireEvent.change(await screen.findByLabelText("Check"), { target: { value: "1440" } });
@@ -249,7 +267,133 @@ describe("SubscriptionsPage", () => {
   });
 });
 
+describe("SubscriptionsPage: checking state", () => {
+  const checking = () => screen.queryByRole("button", { name: /^Checking…: / });
+
+  async function startCheck() {
+    mocks.commands.checkSubscriptionNow.mockResolvedValue(ok(null));
+    renderPage([makeSubscription()]);
+    fireEvent.click(await screen.findByRole("button", { name: /^Check now: / }));
+    await act(async () => {});
+  }
+
+  it("lasts until the event of that subscription", async () => {
+    await startCheck();
+    expect(checking()).toBeTruthy();
+    await emitChecked("another");
+    expect(checking()).toBeTruthy();
+    await emitChecked(makeSubscription().id);
+    expect(checking()).toBeNull();
+  });
+
+  it("ends when the command fails", async () => {
+    mocks.commands.checkSubscriptionNow.mockResolvedValue({
+      status: "error",
+      error: { code: "unknown", message: "Not found.", detail: null },
+    });
+    renderPage([makeSubscription()]);
+    fireEvent.click(await screen.findByRole("button", { name: /^Check now: / }));
+    await screen.findByText("Not found.");
+    expect(checking()).toBeNull();
+  });
+
+  it("ends when the subscription is removed", async () => {
+    mocks.commands.removeSubscription.mockResolvedValue(ok(null));
+    await startCheck();
+    fireEvent.click(screen.getByRole("button", { name: /^Remove: / }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(useChecking.getState().ids.size).toBe(0));
+  });
+
+  it("ends if no event arrives for a few minutes", () => {
+    vi.useFakeTimers();
+    useChecking.getState().start("s1");
+    vi.advanceTimersByTime(CHECK_TIMEOUT_MS - 1);
+    expect(useChecking.getState().ids.has("s1")).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(useChecking.getState().ids.has("s1")).toBe(false);
+    vi.useRealTimers();
+  });
+});
+
+describe("SubscriptionsPage: pending requests", () => {
+  it("two quick clicks on the switch send one update", async () => {
+    mocks.commands.updateSubscription.mockReturnValue(new Promise(() => {}));
+    renderPage([makeSubscription()]);
+    const toggle = await screen.findByRole("switch");
+    fireEvent.click(toggle);
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    fireEvent.click(toggle);
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    expect(mocks.commands.updateSubscription).toHaveBeenCalledTimes(1);
+    expect(toggle.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("Esc keeps the dialog open while the subscription is being added", async () => {
+    let finish: (value: unknown) => void = () => {};
+    mocks.commands.addSubscription.mockReturnValue(new Promise((r) => (finish = r)));
+    renderPage([]);
+    fireEvent.click(await screen.findByRole("button", { name: "Add subscription" }));
+    fireEvent.change(await screen.findByLabelText("Channel or playlist link"), {
+      target: { value: "https://example.com/v" },
+    });
+    const submit = screen.getByRole("button", { name: "Add" });
+    submit.focus();
+    fireEvent.click(submit);
+    const busy = await screen.findByRole("button", { name: "Adding…" });
+    const dialog = screen.getByRole("dialog") as HTMLDialogElement;
+    // The focused button is disabled: the focus must not end up outside the dialog.
+    await waitFor(() => expect(document.activeElement).not.toBe(busy));
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement as Element, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeTruthy();
+    // A second Esc can close a <dialog> natively even if the first was cancelled.
+    dialog.removeAttribute("open");
+    fireEvent(dialog, new Event("close"));
+    expect(dialog.hasAttribute("open")).toBe(true);
+    await act(async () =>
+      finish({
+        status: "error",
+        error: { code: "unsupported", message: "Not a channel.", detail: null },
+      }),
+    );
+    expect(await screen.findByText("Not a channel.")).toBeTruthy();
+  });
+
+  it("the row buttons name their subscription", async () => {
+    renderPage([makeSubscription()]);
+    for (const name of ["Check now", "Edit", "Remove"]) {
+      expect(await screen.findByRole("button", { name: `${name}: Test channel` })).toBeTruthy();
+    }
+  });
+});
+
 describe("useSubscriptionEvents", () => {
+  it("re-reads the list again when a second check ends during the first read", async () => {
+    let queued = 0;
+    mocks.commands.listSubscriptions.mockImplementation(async () => {
+      const snapshot = queued;
+      await new Promise((r) => setTimeout(r, 40));
+      return ok([makeSubscription({ queuedTotal: snapshot })]);
+    });
+    const client = newClient();
+    renderHook(() => useSubscriptionEvents(), { wrapper: wrapper(client) });
+    await waitFor(() => expect(mocks.handlers).toHaveLength(1));
+    const send = (id: string) =>
+      mocks.handlers[0]?.({ payload: { checked: { id, newItems: 0, error: null } } });
+    queued = 1;
+    send("a");
+    await new Promise((r) => setTimeout(r, 10));
+    queued = 2;
+    send("b");
+    await waitFor(() =>
+      expect(
+        client.getQueryData<Subscription_Serialize[]>(["subscriptions"])?.[0]?.queuedTotal,
+      ).toBe(2),
+    );
+  });
+
   async function setup(list: Subscription_Serialize[]) {
     mocks.commands.listSubscriptions.mockResolvedValue(ok(list));
     renderHook(() => useSubscriptionEvents(), { wrapper: wrapper(newClient()) });

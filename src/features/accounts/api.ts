@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commands } from "@/bindings";
 import { toUserError, unwrap } from "../downloads/commandError";
+import { useLoginWindow } from "./store";
 
 /** The backend answers this way to "I've signed in" when the window is gone. */
 export function isNoLoginWindow(error: unknown): boolean {
@@ -18,10 +19,29 @@ export function useAccounts() {
   });
 }
 
-/** Opens the sign-in window for the site (URL already normalized). */
+interface OpenLogin {
+  /** Site URL, already normalized. */
+  url: string;
+  /** Shown while waiting for "I've signed in". */
+  domain: string;
+  /** `true` if whoever asked has gone without leaving a place to confirm the sign-in. */
+  abandoned?: () => boolean;
+}
+
+/**
+ * Opens the sign-in window. The waiting state is updated here and not by the caller, so that it
+ * is right even when the caller has unmounted in the meantime.
+ */
 export function useOpenLogin() {
   return useMutation({
-    mutationFn: async (url: string) => unwrap(await commands.openLoginWindow(url)),
+    mutationFn: async ({ url, abandoned }: OpenLogin) => {
+      unwrap(await commands.openLoginWindow(url));
+      if (!abandoned?.()) return { opened: true };
+      unwrap(await commands.cancelLogin());
+      return { opened: false };
+    },
+    onSuccess: ({ opened }, { domain }) =>
+      useLoginWindow.getState().setPendingDomain(opened ? domain : null),
   });
 }
 
@@ -30,7 +50,13 @@ export function useSaveLogin() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async () => unwrap(await commands.saveLogin()),
-    onSuccess: () => client.invalidateQueries({ queryKey: ACCOUNTS_KEY }),
+    onSuccess: () => {
+      useLoginWindow.getState().setPendingDomain(null);
+      return client.invalidateQueries({ queryKey: ACCOUNTS_KEY });
+    },
+    onError: (error) => {
+      if (isNoLoginWindow(error)) useLoginWindow.getState().setPendingDomain(null);
+    },
   });
 }
 
@@ -38,6 +64,7 @@ export function useSaveLogin() {
 export function useCancelLogin() {
   return useMutation({
     mutationFn: async () => unwrap(await commands.cancelLogin()),
+    onSuccess: () => useLoginWindow.getState().setPendingDomain(null),
   });
 }
 

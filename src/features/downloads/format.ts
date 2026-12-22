@@ -31,7 +31,9 @@ export function formatBytes(bytes: number | null | undefined): string {
   if (bytes === null || bytes === undefined || !Number.isFinite(bytes) || bytes < 0) return "–";
   let value = bytes;
   let unit = 0;
-  while (value >= 1024 && unit < UNITS.length - 1) {
+  // Compares the value as it will be shown: 1023.99 KB rounds to "1,024.0" and becomes 1.0 MB.
+  const shown = () => (unit === 0 ? Math.round(value) : Math.round(value * 10) / 10);
+  while (shown() >= 1024 && unit < UNITS.length - 1) {
     value /= 1024;
     unit += 1;
   }

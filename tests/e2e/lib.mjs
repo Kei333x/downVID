@@ -306,6 +306,29 @@ export class Ui {
     }))`);
   }
 
+  /**
+   * Adds a tall block to the first row (standing for a long error text) and reports whether the row
+   * box still contains its content and buttons. The block is removed again.
+   */
+  async rowBox(extraHeight = 0) {
+    await this.helpers();
+    return this.eval(`(async () => {
+      const row = ${this.find("listitem")}[0];
+      const column = row.querySelector('button').parentElement.previousElementSibling;
+      const probe = column.appendChild(document.createElement('div'));
+      probe.style.cssText = 'height:${extraHeight}px;flex:none';
+      await new Promise((r) => setTimeout(r, 200));
+      const box = row.getBoundingClientRect();
+      const next = row.parentElement.nextElementSibling?.getBoundingClientRect();
+      const outside = [...row.querySelectorAll('button'), ...column.children].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5;
+      }).length;
+      probe.remove();
+      return { height: box.height, outside, overlap: !!next && next.top < box.bottom - 0.5 };
+    })()`);
+  }
+
   /** Removes all rows from the list (without deleting the files). */
   async clearRows() {
     for (let guard = 0; guard < 30; guard++) {

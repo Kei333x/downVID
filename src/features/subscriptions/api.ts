@@ -10,6 +10,7 @@ import {
 import { i18n } from "@/i18n";
 import { unwrap } from "../downloads/commandError";
 import { useToast } from "../downloads/store";
+import { useChecking } from "./store";
 
 export const SUBSCRIPTIONS_KEY = ["subscriptions"] as const;
 
@@ -47,14 +48,20 @@ export function useRemoveSubscription() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (id: SubscriptionId) => unwrap(await commands.removeSubscription(id)),
-    onSuccess: () => refresh(client),
+    onSuccess: (_, id) => {
+      useChecking.getState().finish(id);
+      return refresh(client);
+    },
   });
 }
 
+/** The command only wakes the checker: the check is over when `subs://checked` arrives. */
 export function useCheckSubscriptionNow() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: async (id: SubscriptionId) => unwrap(await commands.checkSubscriptionNow(id)),
+    onMutate: (id) => useChecking.getState().start(id),
+    onError: (_, id) => useChecking.getState().finish(id),
     onSettled: () => refresh(client),
   });
 }
@@ -73,9 +80,13 @@ export function useSubscriptionEvents() {
     events.subsChecked
       .listen(async (e) => {
         const { id, newItems } = e.payload.checked;
+        useChecking.getState().finish(id);
+        // A read already running may predate this check: it must not be joined.
+        await client.cancelQueries({ queryKey: SUBSCRIPTIONS_KEY });
         const list = await client
           .fetchQuery({ queryKey: SUBSCRIPTIONS_KEY, queryFn: fetchSubscriptions, staleTime: 0 })
-          .catch(() => null);
+          // Also reached when a later event cancels this read.
+          .catch(() => client.getQueryData<Subscription_Serialize[]>(SUBSCRIPTIONS_KEY) ?? null);
         if (newItems <= 0 || disposed) return;
         const sub = list?.find((s) => s.id === id);
         show({

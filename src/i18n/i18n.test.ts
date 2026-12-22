@@ -58,3 +58,11 @@ describe("i18n resources", () => {
     expect(i18n.t("downloads.added", { count: 3 })).toBe("3 download aggiunti");
   });
 });
+
+describe("selected count", () => {
+  it("has a singular form", async () => {
+    await setLanguage("it");
+    expect(i18n.t("playlist.selectedCount", { count: 1 })).toBe("1 selezionato");
+    expect(i18n.t("playlist.selectedCount", { count: 2 })).toBe("2 selezionati");
+  });
+});

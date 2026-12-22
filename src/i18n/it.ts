@@ -118,7 +118,8 @@ export const it = {
     fromNumber: "Dal n.",
     toNumber: "al n.",
     selectRange: "Seleziona intervallo",
-    selectedCount: "{{count}} selezionati",
+    selectedCount_one: "{{count}} selezionato",
+    selectedCount_other: "{{count}} selezionati",
     itemsGroup: "Elementi della playlist",
     pageLinksNotice:
       "Video trovati nella pagina: l'elenco può essere incompleto. Compaiono solo i video visibili senza accesso.",

@@ -123,7 +123,7 @@ describe("DownloadRow: Sign in action", () => {
         onLogin={vi.fn()}
       />,
     );
-    expect(screen.queryByRole("button", { name: /^Accedi a/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Sign in to/ })).toBeNull();
   });
 });
 
@@ -205,5 +205,21 @@ describe("DownloadRow: keyboard focus", () => {
     const { rerender } = render(view("downloading"));
     rerender(view("paused"));
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("DownloadRow: double click on the actions", () => {
+  it("does not also open the file", () => {
+    const onAction = vi.fn();
+    render(
+      <DownloadRow
+        row={makeRow({ status: "done", title: "One" })}
+        selected={false}
+        onSelect={vi.fn()}
+        onAction={onAction}
+      />,
+    );
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Show in folder: One" }));
+    expect(onAction).not.toHaveBeenCalled();
   });
 });

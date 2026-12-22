@@ -13,7 +13,7 @@ import {
   useSaveLogin,
 } from "./api";
 import { domainOfUrl, formatSavedAt, normalizeSite } from "./domain";
-import { useLoginRequest } from "./store";
+import { useLoginRequest, useLoginWindow } from "./store";
 
 const SHORTCUTS = [
   { label: "YouTube", site: "youtube.com" },
@@ -38,7 +38,7 @@ export function AccountsSection() {
 
   const [site, setSite] = useState("");
   const [siteError, setSiteError] = useState(false);
-  const [pendingDomain, setPendingDomain] = useState<string | null>(null);
+  const pendingDomain = useLoginWindow((s) => s.pendingDomain);
   const [savedDomain, setSavedDomain] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
@@ -53,7 +53,7 @@ export function AccountsSection() {
     setSavedDomain(null);
     setClosed(false);
     save.reset();
-    open.mutate(url, { onSuccess: () => setPendingDomain(domainOfUrl(url) ?? url) });
+    open.mutate({ url, domain: domainOfUrl(url) ?? url });
   };
   const startRef = useRef(startLogin);
   startRef.current = startLogin;
@@ -66,6 +66,23 @@ export function AccountsSection() {
     startRef.current(requested);
   }, [requested, clearRequest]);
 
+  // The focused button is replaced when asking for confirmation and again afterwards: the focus
+  // goes to the confirmation, then back to the row or, if the account is gone, to the add field.
+  const siteRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const removeRefs = useRef(new Map<string, HTMLButtonElement>());
+  const askedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (confirming !== null) {
+      askedFor.current = confirming;
+      confirmRef.current?.focus();
+    } else if (askedFor.current !== null) {
+      const button = removeRefs.current.get(askedFor.current);
+      askedFor.current = null;
+      (button ?? siteRef.current)?.focus();
+    }
+  }, [confirming]);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     startLogin(site);
@@ -74,14 +91,12 @@ export function AccountsSection() {
   const confirm = () =>
     save.mutate(undefined, {
       onSuccess: (account) => {
-        setPendingDomain(null);
         setSavedDomain(account.domain);
         setSite("");
       },
       onError: (error) => {
         // Window closed manually: nothing left to confirm, go back to the start.
         if (isNoLoginWindow(error)) {
-          setPendingDomain(null);
           setClosed(true);
           save.reset();
         }
@@ -90,10 +105,7 @@ export function AccountsSection() {
 
   const abort = () =>
     cancel.mutate(undefined, {
-      onSuccess: () => {
-        setPendingDomain(null);
-        save.reset();
-      },
+      onSuccess: () => save.reset(),
     });
 
   const errors = [open.error, cancel.error, remove.error, accounts.error]
@@ -130,8 +142,10 @@ export function AccountsSection() {
                     {t("accounts.confirmRemove", { domain: a.domain })}
                   </span>
                   <Button
+                    ref={confirmRef}
                     variant="danger"
                     disabled={remove.isPending}
+                    // Resolves after the list has been read again: the row is already gone.
                     onClick={() =>
                       remove.mutate(a.domain, { onSettled: () => setConfirming(null) })
                     }
@@ -142,6 +156,12 @@ export function AccountsSection() {
                 </>
               ) : (
                 <Button
+                  ref={(node) => {
+                    if (node) removeRefs.current.set(a.domain, node);
+                    return () => {
+                      removeRefs.current.delete(a.domain);
+                    };
+                  }}
                   aria-label={t("accounts.removeLabel", { domain: a.domain })}
                   onClick={() => setConfirming(a.domain)}
                 >
@@ -194,6 +214,7 @@ export function AccountsSection() {
           </label>
           <div className="flex gap-2">
             <input
+              ref={siteRef}
               id="accounts-site"
               type="text"
               value={site}

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Theme } from "@/bindings";
 import { i18n, setLanguage } from "@/i18n";
 import { SETTINGS_KEY } from "./api";
-import { applyTheme, isDark, useApplyAppearance } from "./appearance";
+import { applyTheme, isDark, rememberTheme, restoreTheme, useApplyAppearance } from "./appearance";
 import { makeSettings } from "./fixtures";
 
 vi.mock("@/bindings", () => ({ commands: {}, events: {} }));
@@ -80,5 +80,25 @@ describe("useApplyAppearance", () => {
     await waitFor(() => expect(i18n.language).toBe("it"));
     expect(root.classList.contains("dark")).toBe(true);
     expect(root.lang).toBe("it");
+  });
+});
+
+describe("theme before the first paint", () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.documentElement.classList.remove("dark");
+  });
+
+  it("restores the last applied theme", () => {
+    rememberTheme("dark");
+    document.documentElement.classList.remove("dark");
+    restoreTheme();
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+
+  it("ignores an unknown stored value", () => {
+    localStorage.setItem("downvid.theme", "blue");
+    restoreTheme();
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
   });
 });

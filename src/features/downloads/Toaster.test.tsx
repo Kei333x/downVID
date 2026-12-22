@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useClipboardUrlEvents } from "./api";
 import { makeRow } from "./fixtures";
 import { useToast } from "./store";
-import { CLIPBOARD_TOAST_MS, Toaster } from "./Toaster";
+import { CLIPBOARD_TOAST_MS, INFO_TOAST_MS, Toaster } from "./Toaster";
 
 const mocks = vi.hoisted(() => {
   const handlers: Array<(event: { payload: { url: string } }) => void> = [];
@@ -189,5 +189,30 @@ describe("useClipboardUrlEvents", () => {
     unmount();
     await act(async () => {});
     expect(mocks.unlisten).toHaveBeenCalled();
+  });
+});
+
+describe("Toaster: focus after an action", () => {
+  it("the next notice still expires after closing one with the keyboard", () => {
+    render(<Toaster onAnalyze={vi.fn()} />, { wrapper });
+    act(() => useToast.getState().show({ kind: "info", message: "one" }));
+    const close = screen.getByRole("button", { name: "Close" });
+    act(() => close.focus());
+    act(() => close.click());
+    act(() => useToast.getState().show({ kind: "info", message: "two" }));
+    act(() => vi.advanceTimersByTime(INFO_TOAST_MS + 1));
+    expect(useToast.getState().toast).toBeNull();
+  });
+
+  it("the focus returns to where it was before entering the notice", () => {
+    render(<Toaster onAnalyze={vi.fn()} />, { wrapper });
+    const before = document.body.appendChild(document.createElement("button"));
+    act(() => before.focus());
+    act(() => useToast.getState().show({ kind: "info", message: "one" }));
+    const close = screen.getByRole("button", { name: "Close" });
+    act(() => close.focus());
+    act(() => close.click());
+    expect(document.activeElement).toBe(before);
+    before.remove();
   });
 });

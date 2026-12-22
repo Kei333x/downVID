@@ -130,6 +130,13 @@ export function PlaylistChoices({ playlist, onClose }: PlaylistChoicesProps) {
           placeholder={t("playlist.filterByTitle")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            // The first Esc empties the search; the dialog closes only with an empty field.
+            if (e.key !== "Escape" || query === "") return;
+            e.preventDefault();
+            e.stopPropagation();
+            setQuery("");
+          }}
           className={`${INPUT} min-w-0 flex-1`}
         />
         <Button onClick={() => setMany(visibleIndexes(), true)}>{t("playlist.selectAll")}</Button>

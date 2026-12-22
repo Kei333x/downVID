@@ -12,3 +12,15 @@ export const useLoginRequest = create<LoginRequestState>((set) => ({
   request: (site) => set({ site }),
   clear: () => set({ site: null }),
 }));
+
+interface LoginWindowState {
+  /** Domain of the open sign-in window, `null` if none is waiting for "I've signed in". */
+  pendingDomain: string | null;
+  setPendingDomain: (domain: string | null) => void;
+}
+
+/** Shared by Settings and the analysis dialog: it outlives both. */
+export const useLoginWindow = create<LoginWindowState>((set) => ({
+  pendingDomain: null,
+  setPendingDomain: (pendingDomain) => set({ pendingDomain }),
+}));

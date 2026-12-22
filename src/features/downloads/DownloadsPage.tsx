@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DownloadFilter, DownloadRow_Serialize } from "@/bindings";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
@@ -25,9 +25,13 @@ interface DownloadsPageProps {
   onOpenSubscriptions: () => void;
 }
 
+const TEXT_INPUTS = ["text", "search", "url", "email", "tel", "password", "number"];
+
+/** `true` if a paste on the target inserts text there. */
 function isEditable(target: EventTarget | null): boolean {
+  if (target instanceof HTMLInputElement) return TEXT_INPUTS.includes(target.type);
   if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+  return target.isContentEditable || target.tagName === "TEXTAREA";
 }
 
 export function DownloadsPage({ onOpenSettings, onOpenSubscriptions }: DownloadsPageProps) {
@@ -45,7 +49,7 @@ export function DownloadsPage({ onOpenSettings, onOpenSubscriptions }: Downloads
   const query = useDownloads(filter);
   const actions = useDownloadActions();
   const rows = useMemo(() => flattenRows(query.data), [query.data]);
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = query;
+  const { hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, refetch } = query;
 
   // Ctrl+V outside text fields: with Smart Mode it downloads right away, otherwise it opens the analysis.
   useEffect(() => {
@@ -64,8 +68,27 @@ export function DownloadsPage({ onOpenSettings, onOpenSubscriptions }: Downloads
   }, [analyzeUrl, submit]);
 
   const loadMore = useCallback(() => {
-    if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+    // Not while the list is being read (the next page would cancel the re-read), and not after a
+    // failure (it would be requested forever): then only "Retry" goes on.
+    if (hasNextPage && !isFetching && !isFetchNextPageError) void fetchNextPage();
+  }, [hasNextPage, isFetching, isFetchNextPageError, fetchNextPage]);
+
+  // Removing the last download unmounts the list together with the focused button.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const previousCount = useRef(rows.length);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (
+      previousCount.current > 0 &&
+      rows.length === 0 &&
+      !query.isPending &&
+      (active === null || active === document.body) &&
+      !document.querySelector("dialog[open]")
+    ) {
+      headingRef.current?.focus();
+    }
+    previousCount.current = rows.length;
+  }, [rows.length, query.isPending]);
 
   const onAction = (action: RowAction, row: DownloadRow_Serialize) => {
     if (action === "remove") setRemoveTarget(row);
@@ -77,7 +100,11 @@ export function DownloadsPage({ onOpenSettings, onOpenSubscriptions }: Downloads
   return (
     <main className="flex h-screen flex-col bg-app">
       <header className="flex flex-wrap items-center gap-4 border-b border-line bg-surface px-6 py-4">
-        <h1 tabIndex={-1} className="flex items-center gap-2.5 text-lg font-bold text-fg">
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="flex items-center gap-2.5 text-lg font-bold text-fg"
+        >
           <span
             aria-hidden="true"
             className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-on-accent"
@@ -143,12 +170,15 @@ export function DownloadsPage({ onOpenSettings, onOpenSubscriptions }: Downloads
         </div>
 
         {query.isError ? (
-          <div>
-            <ErrorMessage message={t("downloads.readError")} />
+          <div className="flex items-center gap-3">
+            <ErrorMessage message={t("downloads.readError")} className="flex-1" />
+            <Button onClick={() => void (isFetchNextPageError ? fetchNextPage() : refetch())}>
+              {t("common.retry")}
+            </Button>
           </div>
         ) : null}
 
-        {rows.length === 0 && !query.isPending ? (
+        {rows.length === 0 && query.isError ? null : rows.length === 0 && !query.isPending ? (
           <div
             className={cn(
               "flex flex-1 flex-col items-center justify-center gap-1 text-center text-muted",

@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
 import type { DownloadRow_Serialize } from "@/bindings";
 import { useTranslation } from "@/i18n";
 import { DownloadRow } from "./DownloadRow";
@@ -29,10 +29,13 @@ export function DownloadsList({
 }: DownloadsListProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
+  // Heights are cached per download, so they follow their row when new ones are inserted above.
+  const getItemKey = useCallback((index: number) => rows[index]?.id ?? index, [rows]);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
+    getItemKey,
     overscan: 6,
   });
   const items = virtualizer.getVirtualItems();
@@ -140,13 +143,14 @@ export function DownloadsList({
             return (
               <div
                 key={row.id}
+                ref={virtualizer.measureElement}
+                data-index={item.index}
                 className="pb-2.5"
                 style={{
                   position: "absolute",
                   top: 0,
                   left: 0,
                   width: "100%",
-                  height: item.size,
                   transform: `translateY(${item.start}px)`,
                 }}
               >

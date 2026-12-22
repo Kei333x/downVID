@@ -283,7 +283,11 @@ describe("axe: no serious or critical violations", () => {
     await waitFor(() => expect(proxy.getAttribute("aria-invalid")).toBe("true"));
     const describedBy = proxy.getAttribute("aria-describedby");
     expect(describedBy).toBeTruthy();
-    expect(document.getElementById(describedBy ?? "")?.textContent).toContain("Invalid proxy.");
+    const description = (describedBy ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent ?? "")
+      .join(" ");
+    expect(description).toContain("Invalid proxy.");
     expect(await seriousViolations()).toEqual([]);
   });
 

@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Analysis_Serialize } from "@/bindings";
+import { useLoginWindow } from "../accounts/store";
 import { AnalyzeDialog } from "./AnalyzeDialog";
 
 const mocks = vi.hoisted(() => ({
@@ -534,5 +535,31 @@ describe("AnalyzeDialog", () => {
       expect(signInButton()).not.toBeNull();
       expect(screen.queryByRole("button", { name: "I've signed in" })).toBeNull();
     });
+  });
+});
+
+describe("AnalyzeDialog: closed while the sign-in window is opening", () => {
+  it("cancels the sign-in once the window has opened", async () => {
+    useLoginWindow.setState({ pendingDomain: null });
+    mocks.analyzeUrl.mockReset().mockResolvedValue({
+      status: "error",
+      error: { code: "private", message: "Private", detail: null },
+    });
+    mocks.cancelLogin.mockReset().mockResolvedValue({ status: "ok", data: null });
+    let opened: (value: unknown) => void = () => {};
+    mocks.openLoginWindow.mockReset().mockReturnValue(new Promise((r) => (opened = r)));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = render(
+      <QueryClientProvider client={client}>
+        <AnalyzeDialog url="https://www.youtube.com/watch?v=1" onClose={() => view.unmount()} />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Sign in to youtube.com" }));
+    await waitFor(() => expect(mocks.openLoginWindow).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(mocks.cancelLogin).not.toHaveBeenCalled();
+    await act(async () => opened({ status: "ok", data: null }));
+    await waitFor(() => expect(mocks.cancelLogin).toHaveBeenCalledTimes(1));
+    expect(useLoginWindow.getState().pendingDomain).toBeNull();
   });
 });

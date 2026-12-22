@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { formatInterval, formatQuality, formatRelative } from "./format";
 import { SubscriptionDialog } from "./SubscriptionDialog";
+import { useChecking } from "./store";
 
 interface SubscriptionsPageProps {
   onBack: () => void;
@@ -25,6 +26,7 @@ export function SubscriptionsPage({ onBack }: SubscriptionsPageProps) {
   const list = useSubscriptions();
   const update = useUpdateSubscription();
   const check = useCheckSubscriptionNow();
+  const checkingIds = useChecking((s) => s.ids);
   const remove = useRemoveSubscription();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [toRemove, setToRemove] = useState<Subscription_Serialize | null>(null);
@@ -79,8 +81,9 @@ export function SubscriptionsPage({ onBack }: SubscriptionsPageProps) {
           >
             <SubscriptionItem
               sub={sub}
-              checking={check.isPending && check.variables === sub.id}
-              checkBusy={check.isPending}
+              checking={checkingIds.has(sub.id)}
+              checkBusy={checkingIds.size > 0}
+              toggling={update.isPending}
               onToggle={() => {
                 update.reset();
                 update.mutate({ ...sub, enabled: !sub.enabled });
@@ -132,6 +135,8 @@ interface SubscriptionItemProps {
   checking: boolean;
   /** A check is running (on this or another row): "Check now" stays disabled. */
   checkBusy: boolean;
+  /** An on/off change is being saved: the switches ignore clicks. */
+  toggling: boolean;
   onToggle: () => void;
   onCheck: () => void;
   onEdit: () => void;
@@ -142,6 +147,7 @@ function SubscriptionItem({
   sub,
   checking,
   checkBusy,
+  toggling,
   onToggle,
   onCheck,
   onEdit,
@@ -149,6 +155,7 @@ function SubscriptionItem({
 }: SubscriptionItemProps) {
   const { t } = useTranslation();
   const name = sub.title ?? sub.url;
+  const checkLabel = checking ? t("subscriptions.checking") : t("subscriptions.checkNow");
   return (
     <>
       <div className="flex items-start gap-3">
@@ -172,7 +179,11 @@ function SubscriptionItem({
             role="switch"
             checked={sub.enabled}
             aria-label={t("subscriptions.enabledLabel", { name })}
-            onChange={onToggle}
+            // `aria-disabled` and not `disabled`, which would take the focus away.
+            aria-disabled={toggling}
+            onChange={() => {
+              if (!toggling) onToggle();
+            }}
           />
           {sub.enabled ? t("subscriptions.enabled") : t("subscriptions.disabled")}
         </label>
@@ -181,11 +192,22 @@ function SubscriptionItem({
         <ErrorMessage message={sub.lastError.message} detail={sub.lastError.detail} live={false} />
       ) : null}
       <div className="flex gap-2">
-        <Button onClick={onCheck} disabled={checkBusy}>
-          {checking ? t("subscriptions.checking") : t("subscriptions.checkNow")}
+        {/* The row being checked keeps the focus: it is only marked as unavailable. */}
+        <Button
+          aria-label={`${checkLabel}: ${name}`}
+          aria-disabled={checking || undefined}
+          disabled={checkBusy && !checking}
+          className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+          onClick={() => {
+            if (!checkBusy) onCheck();
+          }}
+        >
+          {checkLabel}
         </Button>
-        <Button onClick={onEdit}>{t("subscriptions.edit")}</Button>
-        <Button variant="ghost" onClick={onRemove}>
+        <Button aria-label={`${t("subscriptions.edit")}: ${name}`} onClick={onEdit}>
+          {t("subscriptions.edit")}
+        </Button>
+        <Button variant="ghost" aria-label={`${t("common.remove")}: ${name}`} onClick={onRemove}>
           {t("common.remove")}
         </Button>
       </div>

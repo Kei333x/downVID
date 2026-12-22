@@ -211,3 +211,23 @@ describe("Settings", () => {
     expect(onOpenSubscriptions).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("Ctrl+V with the focus on a control", () => {
+  it("is handled when the focus is on the Smart Mode switch", async () => {
+    renderPage();
+    const toggle = await settled();
+    toggle.focus();
+    fireEvent.paste(toggle, { clipboardData: { getData: () => LINK } });
+    await waitFor(() => expect(useAnalyzeTarget.getState().url).toBe(LINK));
+  });
+
+  it("is left to the link field", async () => {
+    renderPage();
+    await settled();
+    fireEvent.paste(screen.getByRole("textbox", { name: "Link to download" }), {
+      clipboardData: { getData: () => LINK },
+    });
+    await act(async () => {});
+    expect(useAnalyzeTarget.getState().url).toBeNull();
+  });
+});

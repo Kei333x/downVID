@@ -92,6 +92,8 @@ export function SubscriptionDialog({ subscription, onClose }: SubscriptionDialog
     <Modal
       title={editing ? t("subscriptions.editTitle") : t("subscriptions.addTitle")}
       onClose={onClose}
+      // While saving, closing would hide a failure.
+      dismissible={!saving}
     >
       <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
         {failureMessage ? (

@@ -1,10 +1,11 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Modal } from "@/components/ui/Modal";
 import { useTranslation } from "@/i18n";
 import { isNoLoginWindow, useCancelLogin, useOpenLogin, useSaveLogin } from "../accounts/api";
 import { loginSiteFor, needsLogin, normalizeSite } from "../accounts/domain";
+import { useLoginWindow } from "../accounts/store";
 import { toUserError } from "../downloads/commandError";
 import { PlaylistChoices } from "../playlist/PlaylistChoices";
 import { useAnalysis } from "./api";
@@ -35,11 +36,15 @@ export function AnalyzeDialog({ url, onClose }: AnalyzeDialogProps) {
   const openLogin = useOpenLogin();
   const saveLogin = useSaveLogin();
   const cancelLogin = useCancelLogin();
-  // Domain of the sign-in window opened from here, `null` if none is waiting.
-  const [waitingDomain, setWaitingDomain] = useState<string | null>(null);
+  const pendingDomain = useLoginWindow((s) => s.pendingDomain);
+  // A sign-in started in Settings is confirmed there: only the one started here is shown.
+  const waitingDomain = openLogin.isSuccess ? pendingDomain : null;
+  const closed = useRef(false);
   const [loginClosed, setLoginClosed] = useState(false);
 
   const close = () => {
+    // Also covers a window still opening: it is cancelled as soon as it has opened.
+    closed.current = true;
     // A sign-in window left open would be orphaned.
     if (waitingDomain !== null) cancelLogin.mutate();
     onClose();
@@ -52,19 +57,17 @@ export function AnalyzeDialog({ url, onClose }: AnalyzeDialogProps) {
     saveLogin.reset();
     cancelLogin.reset();
     setLoginClosed(false);
-    openLogin.mutate(siteUrl, { onSuccess: () => setWaitingDomain(domain) });
+    openLogin.mutate({ url: siteUrl, domain, abandoned: () => closed.current });
   };
   const confirmLogin = () =>
     saveLogin.mutate(undefined, {
       onSuccess: () => {
-        setWaitingDomain(null);
         openLogin.reset();
         void analysis.refetch();
       },
       onError: (error) => {
         // Window closed manually: nothing left to confirm, go back to the analysis error.
         if (isNoLoginWindow(error)) {
-          setWaitingDomain(null);
           setLoginClosed(true);
           saveLogin.reset();
         }
@@ -72,10 +75,7 @@ export function AnalyzeDialog({ url, onClose }: AnalyzeDialogProps) {
     });
   const abortLogin = () =>
     cancelLogin.mutate(undefined, {
-      onSuccess: () => {
-        setWaitingDomain(null);
-        saveLogin.reset();
-      },
+      onSuccess: () => saveLogin.reset(),
     });
 
   let body: ReactNode;
