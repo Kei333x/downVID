@@ -37,24 +37,13 @@ export function applyTheme(theme: Theme): () => void {
 
 const THEME_KEY = "downvid.theme";
 
-/** Keeps the saved theme for the next start, when the settings are not loaded yet. */
+/** Keeps the saved theme for the next start: `public/theme.js` applies it before the first paint. */
 export function rememberTheme(theme: Theme) {
   try {
     localStorage.setItem(THEME_KEY, theme);
   } catch {
     /* Without storage the theme simply arrives with the settings. */
   }
-}
-
-/** Paints the last saved theme before the first render (`system` if there is none). */
-export function restoreTheme() {
-  let stored: string | null = null;
-  try {
-    stored = localStorage.getItem(THEME_KEY);
-  } catch {
-    /* As above. */
-  }
-  paintTheme(stored === "light" || stored === "dark" ? stored : "system");
 }
 
 /** Applies theme and language from the saved settings, at startup and on every change. Mount it in `App`. */

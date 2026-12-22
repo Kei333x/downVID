@@ -1,8 +1,17 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Analysis_Serialize } from "@/bindings";
+import { useOpenLogin } from "../accounts/api";
 import { useLoginWindow } from "../accounts/store";
 import { AnalyzeDialog } from "./AnalyzeDialog";
 
@@ -561,5 +570,27 @@ describe("AnalyzeDialog: closed while the sign-in window is opening", () => {
     await act(async () => opened({ status: "ok", data: null }));
     await waitFor(() => expect(mocks.cancelLogin).toHaveBeenCalledTimes(1));
     expect(useLoginWindow.getState().pendingDomain).toBeNull();
+  });
+
+  it("leaves the sign-in to Settings if the window cannot be closed", async () => {
+    useLoginWindow.setState({ pendingDomain: null });
+    const failure = { status: "error", error: { code: "unknown", message: "x", detail: null } };
+    mocks.openLoginWindow.mockReset().mockResolvedValue({ status: "ok", data: null });
+    mocks.cancelLogin.mockReset().mockResolvedValue(failure);
+    const client = new QueryClient();
+    const { result } = renderHook(() => useOpenLogin(), {
+      wrapper: ({ children }) => (
+        <QueryClientProvider client={client}>{children}</QueryClientProvider>
+      ),
+    });
+    act(() =>
+      result.current.mutate({
+        url: "https://youtube.com/",
+        domain: "youtube.com",
+        abandoned: () => true,
+      }),
+    );
+    await waitFor(() => expect(useLoginWindow.getState().pendingDomain).toBe("youtube.com"));
+    useLoginWindow.setState({ pendingDomain: null });
   });
 });

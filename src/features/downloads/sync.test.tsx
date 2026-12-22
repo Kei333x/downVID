@@ -192,4 +192,15 @@ describe("downloads page states", () => {
     await screen.findByText("No downloads");
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 }));
   });
+
+  it("the last download disappearing does not take a focus that was not in the list", async () => {
+    mocks.commands.listDownloads.mockResolvedValue(
+      ok({ items: [makeRow({ id: id(1), status: "done", title: "One" })], nextCursor: null }),
+    );
+    renderPage();
+    await screen.findByRole("button", { name: "Remove: One" });
+    emit("removed", { id: id(1) });
+    await screen.findByText("No downloads");
+    expect(document.activeElement).toBe(document.body);
+  });
 });

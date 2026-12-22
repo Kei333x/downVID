@@ -37,8 +37,13 @@ export function useOpenLogin() {
     mutationFn: async ({ url, abandoned }: OpenLogin) => {
       unwrap(await commands.openLoginWindow(url));
       if (!abandoned?.()) return { opened: true };
-      unwrap(await commands.cancelLogin());
-      return { opened: false };
+      try {
+        unwrap(await commands.cancelLogin());
+        return { opened: false };
+      } catch {
+        // The window is still there: Settings must offer to confirm or cancel it.
+        return { opened: true };
+      }
     },
     onSuccess: ({ opened }, { domain }) =>
       useLoginWindow.getState().setPendingDomain(opened ? domain : null),

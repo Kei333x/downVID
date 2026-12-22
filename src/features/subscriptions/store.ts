@@ -5,7 +5,10 @@ import type { SubscriptionId } from "@/bindings";
 export const CHECK_TIMEOUT_MS = 3 * 60_000;
 
 interface CheckingState {
-  /** Subscriptions whose requested check has not reported yet. */
+  /**
+   * Subscriptions whose requested check has not reported yet. The event does not say who asked for
+   * the check, so a scheduled one that ends first also clears the mark.
+   */
   ids: ReadonlySet<SubscriptionId>;
   start: (id: SubscriptionId) => void;
   finish: (id: SubscriptionId) => void;

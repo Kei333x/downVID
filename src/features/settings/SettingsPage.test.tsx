@@ -265,8 +265,9 @@ describe("SettingsPage: saving does not overwrite newer values", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByRole("button", { name: "Saving…" });
     fireEvent.change(proxy, { target: { value: "http://typed:1" } });
-    await screen.findByText("Settings saved.");
+    await screen.findByRole("button", { name: "Save" });
     expect(proxy.value).toBe("http://typed:1");
+    expect(screen.queryByText("Settings saved.")).toBeNull();
     // Fields left alone take the normalized value returned by the backend.
     expect((screen.getByLabelText("Concurrent downloads (1–10)") as HTMLInputElement).value).toBe(
       "7",

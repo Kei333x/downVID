@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -5,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Theme } from "@/bindings";
 import { i18n, setLanguage } from "@/i18n";
 import { SETTINGS_KEY } from "./api";
-import { applyTheme, isDark, rememberTheme, restoreTheme, useApplyAppearance } from "./appearance";
+import { applyTheme, isDark, rememberTheme, useApplyAppearance } from "./appearance";
 import { makeSettings } from "./fixtures";
 
 vi.mock("@/bindings", () => ({ commands: {}, events: {} }));
@@ -89,7 +90,11 @@ describe("theme before the first paint", () => {
     document.documentElement.classList.remove("dark");
   });
 
+  // The script index.html loads before the app's module.
+  const restoreTheme = () => new Function(readFileSync("public/theme.js", "utf8"))();
+
   it("restores the last applied theme", () => {
+    stubMedia(false);
     rememberTheme("dark");
     document.documentElement.classList.remove("dark");
     restoreTheme();
@@ -97,8 +102,20 @@ describe("theme before the first paint", () => {
   });
 
   it("ignores an unknown stored value", () => {
+    stubMedia(false);
     localStorage.setItem("downvid.theme", "blue");
     restoreTheme();
     expect(document.documentElement.classList.contains("dark")).toBe(false);
+  });
+
+  it("follows the system when no theme was saved", () => {
+    stubMedia(true);
+    restoreTheme();
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+
+  it("index.html loads the script before the app", () => {
+    const html = readFileSync("index.html", "utf8");
+    expect(html).toMatch(/<head>[\s\S]*<script src="\/theme\.js"><\/script>[\s\S]*<\/head>/);
   });
 });

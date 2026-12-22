@@ -49,6 +49,11 @@ export function mergeSaved(
   };
 }
 
+/** True if the form shows exactly these settings, with nothing left to save. */
+export function isSaved(form: FormState, saved: Settings_Serialize): boolean {
+  return JSON.stringify(form) === JSON.stringify(mergeSaved(form, form, saved));
+}
+
 const U32_MAX = 4_294_967_295;
 
 function blankToNull(text: string | null): string | null {

@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useRef, useState } from "react";
 import type { Language, Settings_Serialize, SubtitleMode, Theme, YtDlpChannel } from "@/bindings";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
@@ -10,7 +10,14 @@ import { toUserError } from "../downloads/commandError";
 import { SettingsFormError, usePickFolder, useSaveSettings, useSettings } from "./api";
 import { usePreviewAppearance } from "./appearance";
 import { Check, CONTROL, errorsFor, Field, Section } from "./fields";
-import { type FormState, fromSettings, mergeSaved, toSettings, unmatchedErrors } from "./formState";
+import {
+  type FormState,
+  fromSettings,
+  isSaved,
+  mergeSaved,
+  toSettings,
+  unmatchedErrors,
+} from "./formState";
 import {
   asVideo,
   audioPresetOf,
@@ -55,6 +62,8 @@ function SettingsForm({ settings }: { settings: Settings_Serialize }) {
   const pick = usePickFolder();
   const [form, setForm] = useState<FormState>(() => fromSettings(settings));
   const [justSaved, setJustSaved] = useState(false);
+  const formRef = useRef(form);
+  formRef.current = form;
   const { draft } = form;
   usePreviewAppearance(draft, settings);
 
@@ -79,8 +88,10 @@ function SettingsForm({ settings }: { settings: Settings_Serialize }) {
     const submitted = form;
     save.mutate(toSettings(submitted), {
       onSuccess: (saved) => {
-        setForm((current) => mergeSaved(current, submitted, saved));
-        setJustSaved(true);
+        const merged = mergeSaved(formRef.current, submitted, saved);
+        setForm(merged);
+        // Text typed during the save is still to be saved.
+        setJustSaved(isSaved(merged, saved));
       },
     });
   };

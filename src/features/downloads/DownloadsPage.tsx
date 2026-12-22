@@ -76,9 +76,11 @@ export function DownloadsPage({ onOpenSettings, onOpenSubscriptions }: Downloads
   // Removing the last download unmounts the list together with the focused button.
   const headingRef = useRef<HTMLHeadingElement>(null);
   const previousCount = useRef(rows.length);
+  const focusInList = useRef(false);
   useEffect(() => {
     const active = document.activeElement;
     if (
+      focusInList.current &&
       previousCount.current > 0 &&
       rows.length === 0 &&
       !query.isPending &&
@@ -188,18 +190,34 @@ export function DownloadsPage({ onOpenSettings, onOpenSubscriptions }: Downloads
             <p className="text-sm">{t("downloads.emptyHint")}</p>
           </div>
         ) : (
-          <DownloadsList
-            rows={rows}
-            selectedId={selectedId}
-            hasMore={Boolean(hasNextPage)}
-            onLoadMore={loadMore}
-            onSelect={setSelectedId}
-            onAction={onAction}
-            onLogin={(domain) => {
-              requestLogin(domain);
-              onOpenSettings();
+          <div
+            className="contents"
+            onFocus={() => {
+              focusInList.current = true;
             }}
-          />
+            onBlur={(e) => {
+              // Unmounted, or lent to the removal dialog: the focus is still the list's.
+              const target = e.target;
+              queueMicrotask(() => {
+                if (target.isConnected && !document.querySelector("dialog[open]")) {
+                  focusInList.current = false;
+                }
+              });
+            }}
+          >
+            <DownloadsList
+              rows={rows}
+              selectedId={selectedId}
+              hasMore={Boolean(hasNextPage)}
+              onLoadMore={loadMore}
+              onSelect={setSelectedId}
+              onAction={onAction}
+              onLogin={(domain) => {
+                requestLogin(domain);
+                onOpenSettings();
+              }}
+            />
+          </div>
         )}
       </div>
 
