@@ -11,6 +11,12 @@
     RMDir /r "$LOCALAPPDATA\downVID\temp"
     RMDir /r "$LOCALAPPDATA\downVID\webview-auth"
     RMDir /r "$LOCALAPPDATA\downVID\webview-capture"
+    ; The browser processes of the app's windows can hold their profile for a moment after it closes.
+    ${If} ${FileExists} "$LOCALAPPDATA\downVID\webview-auth\*.*"
+      Sleep 2000
+      RMDir /r "$LOCALAPPDATA\downVID\webview-auth"
+      RMDir /r "$LOCALAPPDATA\downVID\webview-capture"
+    ${EndIf}
     RMDir "$LOCALAPPDATA\downVID"
   ${EndIf}
 !macroend

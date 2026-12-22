@@ -66,6 +66,11 @@ pub fn cookie_domain(url_or_host: &str) -> Option<String> {
     Some(labels[labels.len() - take..].join("."))
 }
 
+/// True if two URLs belong to the same registrable domain (false if either has none).
+pub fn same_site(a: &str, b: &str) -> bool {
+    cookie_domain(a).is_some_and(|domain| cookie_domain(b) == Some(domain))
+}
+
 /// True if a cookie with this `domain` attribute (as the browser reports it, with or without a
 /// leading dot) belongs to the registrable domain `domain`.
 pub fn cookie_matches(cookie_domain_attr: &str, domain: &str) -> bool {
@@ -78,6 +83,21 @@ pub fn cookie_matches(cookie_domain_attr: &str, domain: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_site_compares_registrable_domains() {
+        assert!(same_site(
+            "https://www.a.example/x",
+            "https://cdn.a.example/v.mp4"
+        ));
+        assert!(!same_site(
+            "https://www.a.example/x",
+            "https://b.example/v.mp4"
+        ));
+        // Different sites under the same public suffix.
+        assert!(!same_site("https://a.co.uk/x", "https://b.co.uk/v.mp4"));
+        assert!(!same_site("http://127.0.0.1/x", "http://127.0.0.1/v.mp4"));
+    }
 
     #[test]
     fn registrable_domains() {

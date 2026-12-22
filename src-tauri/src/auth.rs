@@ -52,6 +52,8 @@ struct Session {
     domain: String,
     /// Identifies the window: its `Destroyed` event cancels only its own session.
     window: u64,
+    /// Browser arguments (proxy) the window was created with: they cannot change afterwards.
+    browser_args: Option<String>,
 }
 
 /// Account state: cookie store and the login window session.
@@ -160,14 +162,23 @@ pub async fn open(auth: &Arc<Auth>, url: &str, proxy: Option<&str>) -> Result<()
     let mut session = auth.session.lock().await;
     let title = login_title(&url);
     if let Some(window) = auth.app.get_webview_window(LOGIN_LABEL) {
+        let closing = || UserError {
+            code: ErrorCode::Unknown,
+            message: "The login window is closing: try again in a moment.".to_owned(),
+            detail: None,
+        };
         // The window exists: without a session it is already closing (after a save).
         let Some(current) = session.as_mut() else {
-            return Err(UserError {
-                code: ErrorCode::Unknown,
-                message: "The login window is closing: try again in a moment.".to_owned(),
-                detail: None,
-            });
+            return Err(closing());
         };
+        if current.browser_args != browser_args {
+            // The proxy changed while the window was open: it would still use the old network.
+            *session = None;
+            if let Err(err) = window.close() {
+                log::warn!("login window not closed: {err}");
+            }
+            return Err(closing());
+        }
         current.domain = domain;
         for result in [
             window.navigate(url),
@@ -185,8 +196,8 @@ pub async fn open(auth: &Arc<Auth>, url: &str, proxy: Option<&str>) -> Result<()
 
     let id = auth.next_window.fetch_add(1, Ordering::Relaxed);
     let mut builder = WebviewWindowBuilder::new(&auth.app, LOGIN_LABEL, WebviewUrl::External(url));
-    if let Some(args) = browser_args {
-        builder = builder.additional_browser_args(&args);
+    if let Some(args) = &browser_args {
+        builder = builder.additional_browser_args(args);
     }
     let window = builder
         .title(title)
@@ -224,7 +235,11 @@ pub async fn open(auth: &Arc<Auth>, url: &str, proxy: Option<&str>) -> Result<()
             });
         }
     });
-    *session = Some(Session { domain, window: id });
+    *session = Some(Session {
+        domain,
+        window: id,
+        browser_args,
+    });
     Ok(())
 }
 

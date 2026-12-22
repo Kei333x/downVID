@@ -10,7 +10,7 @@ pub mod settings;
 pub mod state;
 pub mod subscription;
 
-pub use auth::{Account, cookie_domain, cookie_matches};
+pub use auth::{Account, cookie_domain, cookie_matches, same_site};
 pub use choice::{
     Analysis, AudioCodec, AudioOption, CodecPreference, Container, FormatChoices, FormatRequest,
     VideoCodec, VideoOption,

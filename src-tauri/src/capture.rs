@@ -272,6 +272,7 @@ fn build_window(
     proxy_args: Option<String>,
     title_tx: Arc<watch::Sender<Seen>>,
 ) -> tauri::Result<WebviewWindow> {
+    let page_is_private = is_private_host(&target);
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(target));
     // The page goes through the same proxy as yt-dlp (same country, same addresses): arguments
     // from `webview_proxy`, which replace wry's defaults.
@@ -292,7 +293,7 @@ fn build_window(
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_document_title_changed(move |_, title| {
             if let Some(mut page) = parse_page_report(&title) {
-                drop_local_items(&mut page.report);
+                drop_local_items(&mut page.report, page_is_private);
                 title_tx.send_modify(|seen| {
                     seen.report = Some(page.report);
                     seen.links = page.links;
@@ -308,12 +309,45 @@ fn capture_target(url: &str) -> Option<Url> {
     Url::parse(url.trim()).ok().filter(allows_navigation)
 }
 
-/// Drops the videos on addresses the window itself would not open: any frame of the page, ads
+/// Drops the videos on addresses the window itself would not open and, unless the page is itself
+/// in the local network, those of other devices in it (router, NAS): any frame of the page, ads
 /// included, can add entries to the report, and yt-dlp would then request them.
-fn drop_local_items(report: &mut CaptureReport) {
-    report
-        .items
-        .retain(|item| Url::parse(&item.url).is_ok_and(|url| allows_navigation(&url)));
+///
+/// This looks at the address only. A public name that resolves to a local address, or a public
+/// server that redirects to one, is not detected.
+fn drop_local_items(report: &mut CaptureReport, page_is_private: bool) {
+    report.items.retain(|item| {
+        Url::parse(&item.url)
+            .is_ok_and(|url| allows_navigation(&url) && (page_is_private || !is_private_host(&url)))
+    });
+}
+
+/// Hosts of the local network: private, link-local and carrier-grade NAT addresses, names
+/// without a dot and the suffixes reserved for local use.
+fn is_private_host(url: &Url) -> bool {
+    let Some(host) = url.host_str() else {
+        return true;
+    };
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let ip = host.trim_start_matches('[').trim_end_matches(']');
+    let private_v4 = |ip: std::net::Ipv4Addr| {
+        let [a, b, ..] = ip.octets();
+        ip.is_private() || ip.is_link_local() || (a == 100 && (64..128).contains(&b))
+    };
+    match ip.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(ip)) => private_v4(ip),
+        Ok(std::net::IpAddr::V6(ip)) => {
+            ip.is_unique_local()
+                || ip.is_unicast_link_local()
+                || ip.to_ipv4_mapped().is_some_and(private_v4)
+        }
+        Err(_) => {
+            !host.contains('.')
+                || [".local", ".lan", ".internal", ".home.arpa"]
+                    .iter()
+                    .any(|suffix| host.ends_with(suffix))
+        }
+    }
 }
 
 /// Browser arguments for a window that must respect the user's proxy: `None` without a proxy,
@@ -343,6 +377,9 @@ const SOCKS_DEFAULT_PORT: u16 = 1080;
 /// (encrypted connection to the proxy) and other schemes are refused, as are hosts with
 /// unexpected characters (they would end up on the command line). Credentials are not passed
 /// (wry did not pass them either).
+///
+/// `--proxy-server` does not cover `WebRTC`, which sends UDP packets directly: the last argument
+/// (the name used by `WebView2` 159) forbids what cannot go through the proxy.
 fn webview_proxy(proxy: &str) -> Result<String, String> {
     let url = Url::parse(proxy).map_err(|err| format!("invalid proxy: {err}"))?;
     let (scheme, port) = match url.scheme() {
@@ -364,7 +401,8 @@ fn webview_proxy(proxy: &str) -> Result<String, String> {
     }
     let port = port.ok_or_else(|| "proxy without a port".to_owned())?;
     Ok(format!(
-        "{WRY_DEFAULT_ARGS} --proxy-server={scheme}://{host}:{port}"
+        "{WRY_DEFAULT_ARGS} --proxy-server={scheme}://{host}:{port} \
+         --webrtc-ip-handling-policy=disable_non_proxied_udp"
     ))
 }
 
@@ -708,9 +746,12 @@ mod tests {
         }
     }
 
-    /// Expected `--proxy-server` argument, after wry's defaults.
+    /// Expected arguments: wry's defaults, the proxy, and no `WebRTC` outside it.
     fn proxy_arg(server: &str) -> String {
-        format!("{WRY_DEFAULT_ARGS} --proxy-server={server}")
+        format!(
+            "{WRY_DEFAULT_ARGS} --proxy-server={server} \
+             --webrtc-ip-handling-policy=disable_non_proxied_udp"
+        )
     }
 
     #[test]
@@ -727,8 +768,47 @@ mod tests {
             ],
             ..CaptureReport::default()
         };
-        drop_local_items(&mut report);
+        drop_local_items(&mut report, false);
         assert_eq!(report.items, [item("https://cdn.example/a.mp4")]);
+    }
+
+    #[test]
+    fn videos_in_the_local_network_need_a_page_in_it() {
+        let local = [
+            "http://192.168.1.1/a.mp4",
+            "http://10.0.0.5/a.mp4",
+            "http://172.16.0.9/a.mp4",
+            "http://169.254.1.1/a.mp4",
+            "http://100.64.0.1/a.mp4",
+            "http://[fd00::1]/a.mp4",
+            "http://[fe80::1]/a.mp4",
+            "http://[::ffff:192.168.1.1]/a.mp4",
+            "http://nas/a.mp4",
+            "http://nas.local/a.mp4",
+        ];
+        let report = || CaptureReport {
+            items: local
+                .iter()
+                .map(|url| dv_extractor::capture::Candidate {
+                    url: (*url).to_owned(),
+                    duration: 100.0,
+                })
+                .collect(),
+            ..CaptureReport::default()
+        };
+        let mut from_public_page = report();
+        drop_local_items(&mut from_public_page, false);
+        assert_eq!(from_public_page.items, []);
+        let mut from_local_page = report();
+        drop_local_items(&mut from_local_page, true);
+        assert_eq!(from_local_page.items.len(), local.len());
+        for public in [
+            "https://1.1.1.1/a.mp4",
+            "https://100.128.0.1/a.mp4",
+            "https://a.example/b",
+        ] {
+            assert!(!is_private_host(&url(public)), "{public}");
+        }
     }
 
     #[test]

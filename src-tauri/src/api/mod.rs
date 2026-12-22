@@ -7,7 +7,7 @@ pub mod subscriptions;
 
 use dv_core::{
     Analysis, AppInfo, DownloadFilter, DownloadId, DownloadPage, DownloadRow, ErrorCode,
-    NewDownload, UserError,
+    NewDownload, UserError, same_site,
 };
 use dv_extractor::analyze::{AnalyzeTools, YT_DLP_MISSING, analyze};
 use dv_extractor::capture::{analyze_capture_need, apply_page, chosen_candidate};
@@ -72,6 +72,16 @@ pub async fn analyze_url(
     };
     let Some(candidate) = chosen_candidate(need, &original, &report) else {
         return original;
+    };
+    // Any frame of the page can suggest an address: it must not get the user's cookies for a site
+    // that is not the one they asked for.
+    let tools = if same_site(&url, &candidate.url) {
+        tools
+    } else {
+        AnalyzeTools {
+            cookies_dir: None,
+            ..tools
+        }
     };
     match analyze(&candidate.url, &tools).await {
         Ok(mut found) => {

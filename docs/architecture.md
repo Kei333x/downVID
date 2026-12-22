@@ -69,8 +69,9 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
    subtitles and playlist entries. If yt-dlp does not support the site, or only finds a video embedded from
    another one, `src-tauri/src/capture.rs` opens the page in a separate WebView2 window and `capture.js` reports the
    media files its player requests, or its links when the page is a list of videos. What the page reports is
-   untrusted: only `http(s)` addresses outside this computer are passed on to yt-dlp, and a "video" must have the
-   extension of a media file.
+   untrusted: only `http(s)` addresses outside this computer and the local network (unless the page itself is in it) are
+   passed on to yt-dlp, a "video" must have the extension of a media file, and it gets the user's cookies only if it is on the
+   same site as the page. The check looks at the address: redirects and DNS answers are not covered.
 3. The user picks quality and format, and the choice is turned into a yt-dlp format selector. With Smart Mode
    the saved preset is applied and the link is queued directly, without the dialog.
 4. `dv-queue` schedules the job, starts yt-dlp inside a Windows Job Object so that no helper process
