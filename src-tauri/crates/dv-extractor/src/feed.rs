@@ -4,18 +4,17 @@
 //! `YouTube` channel returns the tabs (Videos, Live, Shorts) as nested playlists without a
 //! `url`: to get the items you need the `/videos` tab (see [`feed_url`]).
 
-use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::path::Path;
 use std::time::Duration;
 
 use dv_core::subscription::{CHECK_WINDOW, FeedItem};
 use dv_core::{ErrorCode, UserError};
-use dv_sidecar::process::{CommandSpec, OutputLine, ProcessError, RunningProcess};
+use dv_sidecar::process::CommandSpec;
 use serde_json::Value;
 
 use crate::analyze::{
-    AnalyzeTools, CookieCopy, YT_DLP_MISSING, cookies_copy, push_cookies, push_proxy, validate_url,
+    AnalyzeTools, CookieCopy, cookies_copy, push_cookies, push_proxy, run, validate_url,
 };
 use crate::errors::{classify_stderr, user_message};
 
@@ -24,8 +23,6 @@ pub const FEED_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The JSON of 15 entries is small, but the first line may also carry the channel metadata.
 const MAX_JSON_BYTES: usize = 64 * 1024 * 1024;
-
-const MAX_STDERR_LINES: usize = 200;
 
 /// Message when the link is neither a channel nor a playlist.
 pub const NOT_A_FEED: &str = "The link is not a channel or a playlist.";
@@ -198,39 +195,19 @@ pub async fn fetch_feed(
             cookies.as_ref().map(CookieCopy::path),
         )?)
         .env("PYTHONIOENCODING", "utf-8")
-        .timeout(FEED_TIMEOUT)
-        .max_line_bytes(MAX_JSON_BYTES);
-    let mut process = RunningProcess::spawn(spec)
-        .await
-        .map_err(|err| process_error(&err))?;
-    let mut stdout = String::new();
-    let mut stderr = VecDeque::with_capacity(MAX_STDERR_LINES);
-    while let Some(line) = process.next_line().await {
-        match line {
-            OutputLine::Stdout(text) => {
-                stdout.push_str(&text);
-                stdout.push('\n');
-            }
-            OutputLine::Stderr(text) => {
-                if stderr.len() == MAX_STDERR_LINES {
-                    stderr.pop_front();
-                }
-                stderr.push_back(text);
-            }
-        }
-    }
-    let exit = process.wait().await.map_err(|err| process_error(&err))?;
-    if exit.timed_out {
+        .timeout(FEED_TIMEOUT);
+    let output = run(spec, MAX_JSON_BYTES).await?;
+    if output.timed_out {
         return Err(UserError {
             code: ErrorCode::Network,
             message: user_message(ErrorCode::Network).to_owned(),
             detail: Some("Reading the channel exceeded the time limit".to_owned()),
         });
     }
-    if !exit.success() {
-        return Err(classify_stderr(&Vec::from(stderr).join("\n")));
+    if !output.success {
+        return Err(classify_stderr(&output.stderr));
     }
-    let root: Value = serde_json::from_str(&stdout).map_err(|err| UserError {
+    let root: Value = serde_json::from_str(&output.stdout).map_err(|err| UserError {
         code: ErrorCode::Unknown,
         message: user_message(ErrorCode::Unknown).to_owned(),
         detail: Some(err.to_string()),
@@ -255,24 +232,13 @@ pub async fn fetch_feed(
     Ok((title, items))
 }
 
-fn process_error(err: &ProcessError) -> UserError {
-    let message = match err {
-        ProcessError::ProgramNotFound(_) => YT_DLP_MISSING.to_owned(),
-        _ => user_message(ErrorCode::Unknown).to_owned(),
-    };
-    UserError {
-        code: ErrorCode::Unknown,
-        message,
-        detail: Some(err.to_string()),
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "test")]
 mod tests {
     use std::path::PathBuf;
 
     use super::*;
+    use crate::analyze::YT_DLP_MISSING;
 
     const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures");
 

@@ -43,7 +43,8 @@
     "longDescription": "downVID is a desktop video downloader for Windows: it analyzes a link, lets you choose format and quality, and downloads with yt-dlp and FFmpeg.",
     "windows": {
       "nsis": {
-        "installMode": "currentUser"
+        "installMode": "currentUser",
+        "installerHooks": "installer-hooks.nsh"
       }
     },
     "resources": {

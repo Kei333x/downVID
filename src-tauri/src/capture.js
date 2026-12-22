@@ -306,15 +306,13 @@
   };
 
   // The most valuable entries, in order (stable sort: equal values keep arrival order).
-  // Entries from frames arrive without `manifest` (and are untrusted): it is recomputed here.
+  // Entries from frames are untrusted (any script can post them): the address goes through the
+  // same check as those found here and `manifest` is recomputed.
   const best = (items) =>
     items
-      .filter((item) => item && typeof item.url === "string")
-      .map((item) => ({
-        url: item.url,
-        duration: durationOf(item),
-        manifest: isManifest(item.url),
-      }))
+      .map((item) => ({ url: mediaUrl(item && item.url), duration: durationOf(item) }))
+      .filter((item) => item.url !== null)
+      .map((item) => ({ ...item, manifest: isManifest(item.url) }))
       .sort(compare)
       .slice(0, MAX_ITEMS);
 

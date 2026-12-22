@@ -166,15 +166,12 @@ async fn search(
     };
     // Proxy the WebView cannot use: no window, never the direct network (it would bypass the
     // user's chosen proxy).
-    let proxy = match proxy.map(str::trim).filter(|p| !p.is_empty()) {
-        None => None,
-        Some(proxy) => match webview_proxy(proxy) {
-            Ok(proxy) => Some(proxy),
-            Err(reason) => {
-                log::warn!("video search skipped: {reason}");
-                return PageFind::Nothing;
-            }
-        },
+    let proxy = match webview_args(proxy) {
+        Ok(args) => args,
+        Err(reason) => {
+            log::warn!("video search skipped: {reason}");
+            return PageFind::Nothing;
+        }
     };
     let label = format!("capture-{}", NEXT_WINDOW.fetch_add(1, Ordering::Relaxed));
     let (tx, mut rx) = watch::channel(Seen::default());
@@ -294,7 +291,8 @@ fn build_window(
         .on_navigation(allows_navigation)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .on_document_title_changed(move |_, title| {
-            if let Some(page) = parse_page_report(&title) {
+            if let Some(mut page) = parse_page_report(&title) {
+                drop_local_items(&mut page.report);
                 title_tx.send_modify(|seen| {
                     seen.report = Some(page.report);
                     seen.links = page.links;
@@ -308,6 +306,24 @@ fn build_window(
 /// navigate to it (see [`allows_navigation`]).
 fn capture_target(url: &str) -> Option<Url> {
     Url::parse(url.trim()).ok().filter(allows_navigation)
+}
+
+/// Drops the videos on addresses the window itself would not open: any frame of the page, ads
+/// included, can add entries to the report, and yt-dlp would then request them.
+fn drop_local_items(report: &mut CaptureReport) {
+    report
+        .items
+        .retain(|item| Url::parse(&item.url).is_ok_and(|url| allows_navigation(&url)));
+}
+
+/// Browser arguments for a window that must respect the user's proxy: `None` without a proxy,
+/// an error if the `WebView` cannot use it (the caller must not fall back to the direct network).
+pub(crate) fn webview_args(proxy: Option<&str>) -> Result<Option<String>, String> {
+    proxy
+        .map(str::trim)
+        .filter(|proxy| !proxy.is_empty())
+        .map(webview_proxy)
+        .transpose()
 }
 
 /// Chromium arguments that wry passes to `WebView2` when none are set
@@ -334,8 +350,7 @@ fn webview_proxy(proxy: &str) -> Result<String, String> {
         "socks5" | "socks5h" => ("socks5", Some(url.port().unwrap_or(SOCKS_DEFAULT_PORT))),
         other => {
             return Err(format!(
-                "the search window supports only http://, socks5:// or socks5h:// proxies, not \
-                 {other}://"
+                "app windows support only http://, socks5:// or socks5h:// proxies, not {other}://"
             ));
         }
     };
@@ -540,7 +555,10 @@ fn check_links<'a>(
         match verify_links(page_url, title.as_deref(), &list, tools).await {
             Ok(found) => found.map(Box::new),
             Err(err) => {
-                log::warn!("video search: link check failed: {err:?}");
+                log::warn!(
+                    "video search: link check failed: {}",
+                    crate::logging::error_text(&err)
+                );
                 None
             }
         }
@@ -693,6 +711,35 @@ mod tests {
     /// Expected `--proxy-server` argument, after wry's defaults.
     fn proxy_arg(server: &str) -> String {
         format!("{WRY_DEFAULT_ARGS} --proxy-server={server}")
+    }
+
+    #[test]
+    fn videos_on_local_addresses_are_dropped() {
+        let item = |url: &str| dv_extractor::capture::Candidate {
+            url: url.to_owned(),
+            duration: 100.0,
+        };
+        let mut report = CaptureReport {
+            items: vec![
+                item("http://127.0.0.1:8080/a.mp4"),
+                item("http://localhost/a.mp4"),
+                item("https://cdn.example/a.mp4"),
+            ],
+            ..CaptureReport::default()
+        };
+        drop_local_items(&mut report);
+        assert_eq!(report.items, [item("https://cdn.example/a.mp4")]);
+    }
+
+    #[test]
+    fn webview_args_never_fall_back_to_the_direct_network() {
+        assert_eq!(webview_args(None), Ok(None));
+        assert_eq!(webview_args(Some("  ")), Ok(None));
+        let args = webview_args(Some("socks5://127.0.0.1:9050"))
+            .unwrap()
+            .unwrap();
+        assert!(args.contains("--proxy-server=socks5://127.0.0.1:9050"));
+        assert!(webview_args(Some("https://proxy.lan:443")).is_err());
     }
 
     #[test]

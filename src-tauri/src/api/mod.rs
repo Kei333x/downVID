@@ -81,7 +81,10 @@ pub async fn analyze_url(
             Ok(found)
         }
         Err(err) => {
-            log::warn!("video lookup: analysis of the address found failed: {err:?}");
+            log::warn!(
+                "video lookup: analysis of the address found failed: {}",
+                crate::logging::error_text(&err)
+            );
             original
         }
     }

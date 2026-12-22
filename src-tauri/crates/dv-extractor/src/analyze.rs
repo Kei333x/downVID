@@ -196,13 +196,13 @@ pub async fn analyze(url: &str, tools: &AnalyzeTools) -> Result<Analysis, UserEr
             cookies.as_ref().map(CookieCopy::path),
         )?)
         .env("PYTHONIOENCODING", "utf-8")
-        .timeout(ANALYZE_TIMEOUT)
-        .max_line_bytes(MAX_JSON_BYTES);
-    interpret(&run(spec).await?)
+        .timeout(ANALYZE_TIMEOUT);
+    interpret(&run(spec, MAX_JSON_BYTES).await?)
 }
 
-/// Runs yt-dlp and collects stdout (all of it) and stderr (the last lines).
-async fn run(spec: CommandSpec) -> Result<RunOutput, UserError> {
+/// Runs yt-dlp and collects stdout (at most `max_bytes` in total) and stderr (the last lines).
+pub(crate) async fn run(spec: CommandSpec, max_bytes: usize) -> Result<RunOutput, UserError> {
+    let spec = spec.max_line_bytes(max_bytes);
     let mut process = RunningProcess::spawn(spec)
         .await
         .map_err(|err| process_error(&err))?;
@@ -211,6 +211,14 @@ async fn run(spec: CommandSpec) -> Result<RunOutput, UserError> {
     while let Some(line) = process.next_line().await {
         match line {
             OutputLine::Stdout(text) => {
+                // `max_line_bytes` limits one line, not their sum. Dropping the process kills it.
+                if stdout.len() + text.len() > max_bytes {
+                    return Err(UserError {
+                        code: ErrorCode::Unknown,
+                        message: user_message(ErrorCode::Unknown).to_owned(),
+                        detail: Some("The analysis produced too much data".to_owned()),
+                    });
+                }
                 stdout.push_str(&text);
                 stdout.push('\n');
             }
@@ -392,9 +400,8 @@ pub async fn verify_links(
             cookies.as_ref().map(CookieCopy::path),
         )?)
         .env("PYTHONIOENCODING", "utf-8")
-        .timeout(ANALYZE_TIMEOUT)
-        .max_line_bytes(MAX_JSON_BYTES);
-    let output = run(spec).await?;
+        .timeout(ANALYZE_TIMEOUT);
+    let output = run(spec, MAX_JSON_BYTES).await?;
     Ok(interpret_links(page_url, page_title, &output.stdout))
 }
 
@@ -637,6 +644,28 @@ mod tests {
         assert_eq!(list.title, "social.example");
         assert_eq!(list.uploader.as_deref(), Some("name"));
         assert_eq!(list.entries.len(), 2, "the non-http(s) link is dropped");
+    }
+
+    #[tokio::test]
+    async fn output_beyond_the_total_limit_is_refused() {
+        let system = std::env::var("SystemRoot").expect("SystemRoot");
+        let file = std::env::temp_dir().join(format!("dv-output-limit-{}.txt", std::process::id()));
+        std::fs::write(&file, "12345678\n12345678\n12345678\n").unwrap();
+        // `sort.exe FILE` prints the lines without a shell in between.
+        let spec = || {
+            CommandSpec::new(std::path::Path::new(&system).join("System32/sort.exe"))
+                .arg(&file)
+                .timeout(Duration::from_secs(30))
+        };
+        let output = run(spec(), 100).await.unwrap();
+        assert_eq!(output.stdout, "12345678\n12345678\n12345678\n");
+        // Each line is within the limit, their sum is not.
+        let err = run(spec(), 20).await.unwrap_err();
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(
+            err.detail.as_deref(),
+            Some("The analysis produced too much data")
+        );
     }
 
     #[test]

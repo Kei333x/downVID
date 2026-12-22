@@ -14,6 +14,12 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 use tauri_plugin_opener::OpenerExt as _;
 
+/// An error as it may appear in the log: without `detail`, which often repeats the whole address
+/// (with its access tokens).
+pub fn error_text(err: &UserError) -> String {
+    format!("{:?}: {}", err.code, err.message)
+}
+
 /// Log file name, without extension (the plugin adds `.log`).
 const LOG_FILE_STEM: &str = "downvid";
 
@@ -143,6 +149,16 @@ pub async fn open_logs_folder(app: AppHandle) -> Result<(), UserError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn logged_errors_do_not_contain_the_address() {
+        let text = error_text(&UserError {
+            code: ErrorCode::Unsupported,
+            message: "Site not supported.".to_owned(),
+            detail: Some("Unsupported URL: https://cdn.example/a.mp4?token=SECRET".to_owned()),
+        });
+        assert_eq!(text, "Unsupported: Site not supported.");
+    }
 
     #[test]
     fn levels_by_build_type() {

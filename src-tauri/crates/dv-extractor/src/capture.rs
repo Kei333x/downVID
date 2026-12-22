@@ -138,13 +138,22 @@ pub struct Candidate {
     pub duration: f64,
 }
 
+/// Extensions of the addresses the page script collects (`MEDIA_PATH` in `capture.js`).
+const MEDIA_EXTENSIONS: &[&str] = &["mp4", "m4v", "webm", "mkv", "mov", "flv", "m3u8", "mpd"];
+
 impl Candidate {
     /// HLS playlist or DASH manifest (the complete stream, not a single file).
     pub fn is_manifest(&self) -> bool {
+        self.has_extension(&["m3u8", "mpd"])
+    }
+
+    fn has_extension(&self, extensions: &[&str]) -> bool {
         let path = self.url.split(['?', '#']).next().unwrap_or_default();
-        std::path::Path::new(path)
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("m3u8") || ext.eq_ignore_ascii_case("mpd"))
+        std::path::Path::new(path).extension().is_some_and(|ext| {
+            extensions
+                .iter()
+                .any(|known| ext.eq_ignore_ascii_case(known))
+        })
     }
 
     fn known_duration(&self) -> f64 {
@@ -200,7 +209,8 @@ fn only_strings<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Vec<String>, 
 
 /// Reads the report from the document title; `None` if the title is the page's.
 ///
-/// Non-`http(s)` or too long addresses are dropped: they come from a third-party page.
+/// Addresses that are too long, not `http(s)` or without a video extension are dropped: any frame
+/// of the page can write them, and yt-dlp would open whatever they point to.
 pub fn parse_report(document_title: &str) -> Option<CaptureReport> {
     parse_page_report(document_title).map(|page| page.report)
 }
@@ -210,9 +220,11 @@ pub fn parse_report(document_title: &str) -> Option<CaptureReport> {
 pub fn parse_page_report(document_title: &str) -> Option<PageReport> {
     let json = document_title.strip_prefix(REPORT_PREFIX)?;
     let mut page: PageReport = serde_json::from_str(json).ok()?;
-    page.report
-        .items
-        .retain(|c| c.url.len() <= MAX_URL_LEN && validate_url(&c.url).is_ok());
+    page.report.items.retain(|c| {
+        c.url.len() <= MAX_URL_LEN
+            && validate_url(&c.url).is_ok()
+            && c.has_extension(MEDIA_EXTENSIONS)
+    });
     page.links
         .retain(|link| link.len() <= MAX_LINK_LEN && validate_url(link).is_ok());
     page.links.truncate(MAX_REPORT_LINKS);
@@ -653,6 +665,22 @@ mod tests {
             "http://127.0.0.1/x",
             "https://vimeo.com/1"
         ));
+    }
+
+    #[test]
+    fn report_keeps_only_addresses_of_video_files() {
+        // Posted by an advert's frame: yt-dlp would run its site extractors, with the user's cookies.
+        let report = parse_report(
+            r#"downvid-capture:{"items":[
+                {"url":"https://site.example/watch?v=1","duration":99999},
+                {"url":"https://site.example/reboot?x=a.mp4","duration":99999},
+                {"url":"https://cdn.example/live.M3U8?token=1","duration":80}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            report.items,
+            vec![cand("https://cdn.example/live.M3U8?token=1", 80.0)]
+        );
     }
 
     #[test]

@@ -145,10 +145,20 @@ impl Auth {
 }
 
 /// Opens the login window on `url` (or brings it to the front, navigating to `url`).
-pub async fn open(auth: &Arc<Auth>, url: &str) -> Result<(), UserError> {
+///
+/// The window uses the same `proxy` as yt-dlp; if the `WebView` cannot use it, it does not open:
+/// the site would see the real address of a user who believes they are behind the proxy.
+pub async fn open(auth: &Arc<Auth>, url: &str, proxy: Option<&str>) -> Result<(), UserError> {
     let (url, domain) = login_target(url)?;
+    let browser_args = crate::capture::webview_args(proxy).map_err(|reason| UserError {
+        code: ErrorCode::Unsupported,
+        message: "The login window cannot use the proxy in Settings: use an http:// or socks5:// \
+                  proxy, or remove it."
+            .to_owned(),
+        detail: Some(reason),
+    })?;
     let mut session = auth.session.lock().await;
-    let title = format!("Log in to {domain}");
+    let title = login_title(&url);
     if let Some(window) = auth.app.get_webview_window(LOGIN_LABEL) {
         // The window exists: without a session it is already closing (after a save).
         let Some(current) = session.as_mut() else {
@@ -174,7 +184,11 @@ pub async fn open(auth: &Arc<Auth>, url: &str) -> Result<(), UserError> {
     }
 
     let id = auth.next_window.fetch_add(1, Ordering::Relaxed);
-    let window = WebviewWindowBuilder::new(&auth.app, LOGIN_LABEL, WebviewUrl::External(url))
+    let mut builder = WebviewWindowBuilder::new(&auth.app, LOGIN_LABEL, WebviewUrl::External(url));
+    if let Some(args) = browser_args {
+        builder = builder.additional_browser_args(&args);
+    }
+    let window = builder
         .title(title)
         .inner_size(1000.0, 750.0)
         .center()
@@ -183,6 +197,12 @@ pub async fn open(auth: &Arc<Auth>, url: &str) -> Result<(), UserError> {
         // than http(s).
         .on_download(|_, _| false)
         .on_navigation(allows_login_navigation)
+        // There is no address bar: the title says which site is asking for the password.
+        .on_page_load(|window, payload| {
+            if let Err(err) = window.set_title(&login_title(payload.url())) {
+                log::warn!("login window: {err}");
+            }
+        })
         .build()
         .map_err(|err| UserError {
             code: ErrorCode::Unknown,
@@ -206,6 +226,16 @@ pub async fn open(auth: &Arc<Auth>, url: &str) -> Result<(), UserError> {
     });
     *session = Some(Session { domain, window: id });
     Ok(())
+}
+
+/// Title of the login window for the page it shows. The registrable domain comes first, so a long
+/// host name made to look like another site cannot push it out of view.
+fn login_title(url: &Url) -> String {
+    let host = url.host_str().unwrap_or_default();
+    match cookie_domain(host) {
+        Some(domain) if domain != host => format!("Log in to {domain} ({host})"),
+        _ => format!("Log in to {host}"),
+    }
 }
 
 /// The login window navigates only to `http(s)` and never to the app's or this computer's
@@ -446,6 +476,16 @@ mod tests {
             http_only: false,
             expires: None,
         }
+    }
+
+    #[test]
+    fn login_title_puts_the_real_domain_first() {
+        let title = |raw: &str| login_title(&Url::parse(raw).expect("url"));
+        assert_eq!(title("https://example.com/login"), "Log in to example.com");
+        assert_eq!(
+            title("https://accounts.bank.example.com.evil.net/login"),
+            "Log in to evil.net (accounts.bank.example.com.evil.net)"
+        );
     }
 
     #[test]
