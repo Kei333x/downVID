@@ -822,7 +822,8 @@ fn same_component(a: &std::ffi::OsStr, b: &std::ffi::OsStr) -> bool {
 /// wrong container) becomes an `FfmpegFailed` error; warnings (cover, metadata) go only to the
 /// log. Without a configured `ffprobe` the download stays completed.
 ///
-/// A rejected file is deleted ([`discard_rejected`]); not if ffprobe could not judge it.
+/// Only an unreadable file is deleted ([`discard_unreadable`]). One that ffprobe could not judge
+/// may be good, and one that does not match the request would come back the same.
 async fn verify_output(
     inner: &Inner,
     row: &DownloadRow,
@@ -833,20 +834,31 @@ async fn verify_output(
     let Some(ffprobe) = &inner.config.ffprobe else {
         return JobEnd::Complete(None);
     };
-    let failed = |detail: String| {
+    let failed = |message: &str, detail: String| {
         JobEnd::Failed(UserError {
             code: ErrorCode::FfmpegFailed,
-            message: "The downloaded file is not valid. Retry the download.".to_owned(),
+            message: message.to_owned(),
             detail: Some(detail),
         })
     };
+    let unreadable = async |detail: String| {
+        let message = if discard_unreadable(inner, id, path, started).await {
+            "The downloaded file is not valid. Retry the download."
+        } else {
+            "The file is not valid and could not be replaced: delete it, then retry the download."
+        };
+        failed(message, detail)
+    };
     let report = match dv_media::probe(ffprobe, std::path::Path::new(path)).await {
         Ok(report) => report,
+        Err(err @ (ProbeError::Invalid(_) | ProbeError::NoStreams)) => {
+            return unreadable(err.to_string()).await;
+        }
         Err(err) => {
-            if matches!(err, ProbeError::Invalid(_) | ProbeError::NoStreams) {
-                discard_rejected(inner, id, path, started).await;
-            }
-            return failed(err.to_string());
+            return failed(
+                "The downloaded file could not be checked and was kept: a retry checks it again.",
+                err.to_string(),
+            );
         }
     };
     let expect = dv_media::Expectations {
@@ -877,28 +889,38 @@ async fn verify_output(
     if blocking.is_empty() {
         let silent = problems.contains(&dv_media::Problem::NoSound);
         JobEnd::Complete(silent.then_some(DownloadNotice::NoSound))
+    } else if problems.contains(&dv_media::Problem::ZeroDuration) {
+        unreadable(blocking.join("; ")).await
     } else {
-        discard_rejected(inner, id, path, started).await;
-        failed(blocking.join("; "))
+        failed(
+            "The downloaded file is not what was requested. It was kept: downloading it again \
+             would give the same result.",
+            blocking.join("; "),
+        )
     }
 }
 
-/// Deletes a file rejected by the verification: yt-dlp does not download again a final file that
+/// Deletes an unreadable file, `true` if it is gone: yt-dlp does not download again a final file that
 /// exists, so every retry would find the same one. A file that was there before the download, or
 /// that belongs to another one, is not ours: it stays, and so does the path in the row.
-async fn discard_rejected(inner: &Inner, id: &DownloadId, path: &str, started: SystemTime) {
+async fn discard_unreadable(
+    inner: &Inner,
+    id: &DownloadId,
+    path: &str,
+    started: SystemTime,
+) -> bool {
     let file = Path::new(path);
     let of_another = inner.store.is_output_of_another(id, path).await;
     if !matches!(of_another, Ok(false)) || created_before(file, started).await {
-        log::warn!("download {id}: rejected file {path} not created by this download, kept");
-        return;
+        log::warn!("download {id}: unreadable file {path} not created by this download, kept");
+        return false;
     }
     fsutil::remove_file(file).await;
-    if matches!(tokio::fs::try_exists(file).await, Ok(false))
-        && let Err(err) = inner.store.clear_output_path(id).await
-    {
+    let gone = matches!(tokio::fs::try_exists(file).await, Ok(false));
+    if gone && let Err(err) = inner.store.clear_output_path(id).await {
         log::warn!("download {id}: final path not cleared: {err}");
     }
+    gone
 }
 
 /// End of the job: final state inside the control lock, retry, then cleanup.

@@ -19,23 +19,23 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use dv_core::download::safe_dir_name;
-use dv_core::subscription::{FeedItem, select_new};
+use dv_core::subscription::{CHECK_WINDOW, FeedItem, select_new};
 use dv_core::{
     ErrorCode, FormatRequest, NewDownload, Settings, Subscription, SubscriptionChecked,
     SubscriptionId, UserError,
 };
 use dv_extractor::analyze::AnalyzeTools;
-use dv_extractor::feed::{Feed, fetch_feed};
+use dv_extractor::feed::{Feed, FeedError, fetch_feed};
 use dv_queue::Queue;
-use dv_store::{Store, StoreError, SubscriptionRecord};
+use dv_store::{ItemsKnown, Store, StoreError, SubscriptionRecord};
 use tokio::sync::{Mutex, mpsc};
 use tokio::task::JoinHandle;
 
 /// Default interval between two passes of the periodic task.
 pub const TICK: Duration = Duration::from_secs(60);
 
-/// Longest wait before checking again after a temporary failure (no network at startup, too many
-/// requests): the interval can be a week.
+/// Longest wait before checking again after a passing failure (no network at startup): the interval
+/// can be a week.
 const RETRY_AFTER_M: u32 = 15;
 
 /// What the checks ask of the app that hosts them.
@@ -54,6 +54,19 @@ pub enum SubsError {
     Store(#[from] StoreError),
     #[error("subscription not found: {0}")]
     NotFound(SubscriptionId),
+    /// The feed was read and the new items are in the queue, but the outcome was not saved.
+    #[error("outcome of the check not saved: {source}")]
+    NotSaved { queued: u32, source: StoreError },
+}
+
+impl SubsError {
+    /// Downloads queued before the failure.
+    pub fn queued(&self) -> u32 {
+        match self {
+            Self::NotSaved { queued, .. } => *queued,
+            Self::Store(_) | Self::NotFound(_) => 0,
+        }
+    }
 }
 
 /// Runs the checks. Checks are **serialized**: one at a time, across the periodic task,
@@ -123,15 +136,13 @@ impl<H: SubsHost> Checker<H> {
 
         let (title, new_items) = match self.collect(record, first_check, &settings, &tools).await {
             Ok(done) => done,
-            Err(error) => {
+            Err(FeedError { error, passing }) => {
                 let now = now_ms();
+                let retry_at =
+                    passing.then(|| now + i64::from(sub.check_every_m.min(RETRY_AFTER_M)) * 60_000);
                 self.store
-                    .record_check(&sub.id, now, Some(&error), 0, None)
+                    .record_check(&sub.id, now, Some(&error), 0, None, retry_at)
                     .await?;
-                if matches!(error.code, ErrorCode::Network | ErrorCode::RateLimited) {
-                    let wait = i64::from(sub.check_every_m.min(RETRY_AFTER_M)) * 60_000;
-                    self.store.set_check_retry(&sub.id, now + wait).await?;
-                }
                 return Ok(SubscriptionChecked {
                     id: sub.id.clone(),
                     new_items: 0,
@@ -140,8 +151,12 @@ impl<H: SubsHost> Checker<H> {
             }
         };
         self.store
-            .record_check(&sub.id, now_ms(), None, new_items, Some(&title))
-            .await?;
+            .record_check(&sub.id, now_ms(), None, new_items, Some(&title), None)
+            .await
+            .map_err(|source| SubsError::NotSaved {
+                queued: new_items,
+                source,
+            })?;
         Ok(SubscriptionChecked {
             id: sub.id.clone(),
             new_items,
@@ -156,7 +171,7 @@ impl<H: SubsHost> Checker<H> {
         first_check: bool,
         settings: &Settings,
         tools: &AnalyzeTools,
-    ) -> Result<(String, u32), UserError> {
+    ) -> Result<(String, u32), FeedError> {
         let sub = &record.subscription;
         let feed = fetch_feed(&sub.url, tools).await?;
         let title = feed
@@ -177,8 +192,11 @@ impl<H: SubsHost> Checker<H> {
             .seen_among(&sub.id, &all_ids)
             .await
             .map_err(|err| internal_error(&err))?;
+        // Without a title but with recorded items: the outcome of the first check was not saved.
+        let first_check = first_check && seen.is_empty();
+        let unrecorded = all_ids.len() - seen.len();
         let chosen = select_new(
-            candidates(&feed, first_check || record.whole_read),
+            candidates(&feed, first_check, record.items_known, unrecorded),
             |id| seen.contains(id),
             first_check,
             record.download_latest,
@@ -198,10 +216,10 @@ impl<H: SubsHost> Checker<H> {
             .mark_items_seen(&sub.id, &all_ids, now_ms())
             .await
             .map_err(|err| internal_error(&err))?;
-        // An empty answer proves nothing for a subscription that already knows some items.
-        if feed.whole && !record.whole_read && (first_check || !all_ids.is_empty()) {
+        let known = known_after(&feed, first_check, record.items_known);
+        if known != record.items_known {
             self.store
-                .set_whole_read(&sub.id)
+                .set_items_known(&sub.id, known)
                 .await
                 .map_err(|err| internal_error(&err))?;
         }
@@ -215,15 +233,35 @@ impl<H: SubsHost> Checker<H> {
     }
 }
 
-/// Items that a check may queue. A subscription made when only the first items of a list were read
-/// knows none of the others: on its first whole read only those first ones count, as before, and
-/// the rest is just recorded. A video added elsewhere in the list since the last check cannot be
-/// told from the old ones, and is not downloaded.
-fn candidates(feed: &Feed, knows_all: bool) -> &[FeedItem] {
-    if knows_all || !feed.whole {
+/// Items that a check may queue.
+///
+/// A subscription made when only the first items of a list were read knows none of the others: on
+/// its first whole read only those first ones count, as before, and the rest is just recorded. A
+/// video added elsewhere in the list since the last check cannot be told from the old ones, and is
+/// not downloaded. The same goes for a list whose previous read may have lost a page, if too many
+/// items look new: a few are the news of a list that hides some of its videos.
+fn candidates(feed: &Feed, first_check: bool, known: ItemsKnown, unrecorded: usize) -> &[FeedItem] {
+    let knows_all = match known {
+        ItemsKnown::All => true,
+        ItemsKnown::Incomplete => unrecorded <= CHECK_WINDOW as usize,
+        ItemsKnown::First => false,
+    };
+    if first_check || knows_all || !feed.whole {
         &feed.items
     } else {
         feed.first_listed()
+    }
+}
+
+/// What the subscription knows after recording the items of `feed`.
+fn known_after(feed: &Feed, first_check: bool, before: ItemsKnown) -> ItemsKnown {
+    // An empty answer proves nothing for a subscription that already knows some items.
+    if !feed.whole || (feed.items.is_empty() && !first_check) || before == ItemsKnown::All {
+        before
+    } else if feed.incomplete {
+        ItemsKnown::Incomplete
+    } else {
+        ItemsKnown::All
     }
 }
 
@@ -421,7 +459,7 @@ mod tests {
                 subscription,
                 download_latest: 0,
                 retry_at,
-                whole_read: true,
+                items_known: ItemsKnown::All,
             };
             record.is_due(now)
         };

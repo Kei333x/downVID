@@ -143,10 +143,15 @@ fn rename_error(path: &Path, error: io::Error) -> InstallError {
 }
 
 /// Checks that `staged --version` prints `expected`. The spawn is retried on locks.
-pub async fn check_staged_version(staged: &Path, expected: &str) -> Result<(), InstallError> {
+/// `runtime` as in [`crate::tool_version`].
+pub async fn check_staged_version(
+    staged: &Path,
+    expected: &str,
+    runtime: Option<&Path>,
+) -> Result<(), InstallError> {
     let mut attempt = 0;
     let (exit, stdout) = loop {
-        match run_capture(staged, YTDLP_VERSION_ARGS, VERSION_TIMEOUT).await {
+        match run_capture(staged, YTDLP_VERSION_ARGS, runtime, VERSION_TIMEOUT).await {
             Ok(output) => break output,
             Err(error) => {
                 let locked = spawn_os_error(&error).is_some_and(is_lock_error);
@@ -183,9 +188,10 @@ pub async fn install_ytdlp(
     bin_dir: &Path,
     staged: &Path,
     expected_version: &str,
+    runtime: Option<&Path>,
 ) -> Result<(), InstallError> {
     let result = async {
-        check_staged_version(staged, expected_version).await?;
+        check_staged_version(staged, expected_version, runtime).await?;
         replace(bin_dir, staged).await
     }
     .await;

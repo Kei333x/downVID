@@ -4,12 +4,13 @@
 //! because the files were still in use, or by an app that died right after deleting a row.
 
 use std::path::{Path, PathBuf};
+use std::sync::Weak;
 
 use dv_core::DownloadId;
-use dv_extractor::analyze::runtime_leftovers;
+use dv_extractor::analyze::{detach_runtime_leftovers, runtime_leftovers};
 use dv_store::Store;
 
-use crate::QueueConfig;
+use crate::{Inner, QueueConfig, fsutil};
 
 /// Folders to delete at startup: those of killed yt-dlp and those of jobs whose row is gone,
 /// completed or canceled (states that never change). To be called while no yt-dlp is running.
@@ -26,6 +27,35 @@ pub(crate) async fn find(store: &Store, config: &QueueConfig) -> Vec<PathBuf> {
         Err(err) => log::warn!("leftover job folders not checked: {err}"),
     }
     found
+}
+
+/// Deletes the folders of killed yt-dlp while the queue runs: an app that stays open for weeks
+/// would pile them up. It ends when the queue is gone or shut down.
+pub(crate) async fn sweep_periodically(inner: Weak<Inner>) {
+    loop {
+        let Some(interval) = inner.upgrade().map(|inner| inner.config.sweep_interval) else {
+            return;
+        };
+        tokio::time::sleep(interval).await;
+        let Some(inner) = inner.upgrade() else {
+            return;
+        };
+        if inner.control.lock().await.shutting_down {
+            return;
+        }
+        let temp_dir = inner.config.tools_temp_dir().to_owned();
+        drop(inner);
+        let detached =
+            tokio::task::spawn_blocking(move || detach_runtime_leftovers(&temp_dir, interval))
+                .await
+                .unwrap_or_default();
+        if !detached.is_empty() {
+            log::info!("{} folders of killed yt-dlp to delete", detached.len());
+        }
+        for dir in detached {
+            fsutil::remove_dir(&dir).await;
+        }
+    }
 }
 
 /// Real folders (no links or junctions) named after a download id.

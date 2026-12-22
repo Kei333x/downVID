@@ -182,9 +182,15 @@ impl EventSink for TauriSink {
     }
 
     /// The window already shows the error: only the notification was put off.
-    fn given_up(&self, id: &DownloadId, error: &UserError) {
-        if should_notify(DownloadStatus::Error, false, self.flags.notifications()) {
-            self.notify(id, DownloadStatus::Error, Some(error));
+    /// One notification, whatever their number.
+    fn given_up(&self, failed: &[(DownloadId, UserError)]) {
+        if !should_notify(DownloadStatus::Error, false, self.flags.notifications()) {
+            return;
+        }
+        match failed {
+            [] => {}
+            [(id, error)] => self.notify(id, DownloadStatus::Error, Some(error)),
+            _ => show_notification(&self.app, failures_text(failed.len()), None),
         }
     }
 
@@ -222,6 +228,21 @@ pub fn notification_text(
     }
 }
 
+/// Notification text for several downloads that failed.
+fn failures_text(count: usize) -> String {
+    format!("{count} downloads failed")
+}
+
+fn show_notification(app: &AppHandle, heading: String, body: Option<String>) {
+    let mut builder = app.notification().builder().title(heading);
+    if let Some(body) = body {
+        builder = builder.body(body);
+    }
+    if let Err(err) = builder.show() {
+        log::warn!("notification not shown: {err}");
+    }
+}
+
 async fn notify(
     app: &AppHandle,
     store: &Store,
@@ -238,13 +259,7 @@ async fn notify(
         }
     };
     let (heading, body) = notification_text(&title, status, error.as_deref());
-    let mut builder = app.notification().builder().title(heading);
-    if let Some(body) = body {
-        builder = builder.body(body);
-    }
-    if let Err(err) = builder.show() {
-        log::warn!("notification not shown: {err}");
-    }
+    show_notification(app, heading, body);
 }
 
 /// Loads the saved settings; uses the defaults if they are missing or unreadable.
@@ -584,5 +599,6 @@ mod tests {
                 Some("No network".to_owned())
             )
         );
+        assert_eq!(failures_text(3), "3 downloads failed");
     }
 }

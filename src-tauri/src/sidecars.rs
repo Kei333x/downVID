@@ -266,7 +266,7 @@ pub async fn status(dirs: &SearchDirs, preference: &YtDlpPreference) -> Vec<Side
     let others = [Tool::Ffmpeg, Tool::Ffprobe, Tool::Deno].map(|tool| (tool, dirs.locate(tool)));
     let info = |tool: Tool, path: Option<PathBuf>| async move {
         let version = match &path {
-            Some(path) => tool_version(tool, path).await,
+            Some(path) => tool_version(tool, path, dirs.runtime.as_deref()).await,
             None => None,
         };
         SidecarInfo {
@@ -609,6 +609,7 @@ mod tests {
         SearchDirs {
             user_bin: Some(root.join("user")),
             exe_dir: Some(root.join("exe")),
+            runtime: None,
         }
     }
 
@@ -707,6 +708,7 @@ mod tests {
         let dirs = SearchDirs {
             user_bin: Some(PathBuf::from(r"C:\u\bin")),
             exe_dir: Some(PathBuf::from(r"C:\app")),
+            runtime: None,
         };
         assert!(is_user_copy(Path::new(r"C:\u\bin\yt-dlp.exe"), &dirs));
         assert!(!is_user_copy(Path::new(r"C:\app\yt-dlp.exe"), &dirs));

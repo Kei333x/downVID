@@ -12,8 +12,7 @@ use crate::downloads::Downloads;
 #[tauri::command]
 #[specta::specta]
 pub async fn open_login_window(state: State<'_, Downloads>, url: String) -> Result<(), UserError> {
-    let proxy = state.settings.lock().await.proxy.clone();
-    crate::auth::open(&state.auth, &url, proxy.as_deref()).await
+    crate::auth::open(&state.auth, &url, &state.settings).await
 }
 
 /// Saves the site's cookies from the open login window, closes it and returns the account.

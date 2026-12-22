@@ -6,7 +6,7 @@
 use std::borrow::Cow;
 
 use dv_core::{FormatRequest, SubscriptionId};
-use dv_store::Store;
+use dv_store::{ItemsKnown, Store};
 use sqlx::migrate::Migrator;
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 
@@ -61,7 +61,10 @@ async fn upgrade_from_0004_keeps_subscriptions() {
     let record = store.get_subscription(&id).await.unwrap().unwrap();
     assert_eq!(record.subscription.title.as_deref(), Some("List"));
     assert_eq!(record.subscription.queued_total, 4);
-    assert_eq!((record.retry_at, record.whole_read), (None, false));
+    assert_eq!(
+        (record.retry_at, record.items_known),
+        (None, ItemsKnown::First)
+    );
     let ids = ["v1", "v2", "v3"].map(str::to_owned);
     assert_eq!(store.seen_among(&id, &ids).await.unwrap().len(), 2);
     // The interval still counts from the last check.
@@ -75,11 +78,24 @@ async fn upgrade_from_0004_keeps_subscriptions() {
     );
     assert_eq!(store.due_subscriptions(due_at).await.unwrap(), [record]);
 
-    store.set_whole_read(&id).await.unwrap();
-    store.set_check_retry(&id, 5000).await.unwrap();
+    for known in [ItemsKnown::Incomplete, ItemsKnown::All] {
+        store.set_items_known(&id, known).await.unwrap();
+        let record = store.get_subscription(&id).await.unwrap().unwrap();
+        assert_eq!(record.items_known, known);
+    }
+    store
+        .record_check(&id, 4000, None, 0, None, Some(5000))
+        .await
+        .unwrap();
     let due = store.due_subscriptions(5000).await.unwrap();
-    assert!(due.len() == 1 && due[0].whole_read && due[0].is_due(5000));
+    assert!(due.len() == 1 && due[0].is_due(5000));
     assert!(!due[0].is_due(4999));
+    // The next check goes back to the interval.
+    store
+        .record_check(&id, 5000, None, 0, None, None)
+        .await
+        .unwrap();
+    assert!(store.due_subscriptions(6000).await.unwrap().is_empty());
     store.close().await;
     drop(store);
     for _ in 0..40 {

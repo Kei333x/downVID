@@ -122,8 +122,14 @@ impl Env {
 
     /// Feed made of the given entries, in the order of the site.
     fn set_entries(&self, entries: &[serde_json::Value]) {
+        self.set_list(entries, None);
+    }
+
+    /// Like [`Self::set_entries`], for a site that says how many items the list has.
+    fn set_list(&self, entries: &[serde_json::Value], count: Option<u32>) {
         let feed = serde_json::json!({
             "_type": "playlist", "title": "Channel - Videos", "entries": entries,
+            "playlist_count": count,
         });
         std::fs::write(self.dir.join("feed.json"), feed.to_string()).unwrap();
         let _ = std::fs::remove_file(self.dir.join("error.txt"));
@@ -493,26 +499,27 @@ async fn temporary_failure_is_checked_again_soon() {
     sub.check_every_m = DAY_M;
     env.store.update_subscription(&sub).await.unwrap();
 
+    env.set_error();
+    let before = now_ms();
+    assert!(env.check(&id).await.error.is_some());
+    let after = now_ms();
+    assert!(!env.is_due_at(before + 15 * MINUTE - 1).await);
+    assert!(env.is_due_at(after + 15 * MINUTE).await);
+    // The interface shows the real time of the check.
+    let shown = env.subscription(&id).await.last_check_at.unwrap();
+    assert!((before..=after).contains(&shown));
+    assert!(env.checker.check_id(&id, true).await.unwrap().is_none());
+
+    // A short wait does not help with other errors, and insisting makes a rate limit worse. After
+    // a success the interval counts again.
     for line in [
-        "ERROR: [youtube:tab] x: Unable to download webpage: HTTP Error 503",
         "ERROR: [youtube:tab] x: HTTP Error 429: Too Many Requests",
+        "ERROR: [youtube:tab] x: This channel is private",
     ] {
         env.set_error_line(line);
-        let before = now_ms();
         assert!(env.check(&id).await.error.is_some());
-        let after = now_ms();
-        assert!(!env.is_due_at(before + 15 * MINUTE - 1).await, "{line}");
-        assert!(env.is_due_at(after + 15 * MINUTE).await, "{line}");
-        // The interface shows the real time of the check.
-        let shown = env.subscription(&id).await.last_check_at.unwrap();
-        assert!((before..=after).contains(&shown));
-        assert!(env.checker.check_id(&id, true).await.unwrap().is_none());
+        assert!(!env.is_due_at(now_ms() + 15 * MINUTE).await, "{line}");
     }
-
-    // Waiting does not help with other errors, and after a success the interval counts again.
-    env.set_error_line("ERROR: [youtube:tab] x: This channel is private");
-    assert!(env.check(&id).await.error.is_some());
-    assert!(!env.is_due_at(now_ms() + 15 * MINUTE).await);
     env.set_error();
     env.check(&id).await;
     env.set_feed(&[("a", NONE, false)]);
@@ -566,8 +573,8 @@ async fn upcoming_items_wait_until_they_are_published() {
 }
 
 const PLAYLIST: &str = "https://www.youtube.com/playlist?list=PL123";
-/// Not known to be a channel: the order of its items is the one of the site.
-const OTHER_LIST: &str = "https://videos.example/people/name";
+/// Playlist of a site whose order is not known: the newest first, as most do.
+const OTHER_LIST: &str = "https://videos.example/playlists/name";
 
 /// Entries `v<first>` … `v<last>`, in this order.
 fn numbered(range: impl Iterator<Item = u32>) -> Vec<serde_json::Value> {
@@ -585,7 +592,7 @@ impl Env {
         let seen: Vec<String> = seen.map(|n| format!("v{n}")).collect();
         self.store.mark_items_seen(&id, &seen, 1).await.unwrap();
         self.store
-            .record_check(&id, 1, None, 0, Some("List"))
+            .record_check(&id, 1, None, 0, Some("List"), None)
             .await
             .unwrap();
         id
@@ -652,15 +659,78 @@ async fn first_whole_read_still_queues_the_news_of_the_old_window() {
     env.finish().await;
 }
 
+/// A first list cut short (a page that failed) does not make everything else look new.
+#[tokio::test]
+async fn list_cut_short_at_the_first_check_does_not_flood_the_queue() {
+    let env = Env::new().await;
+    for (n, url) in [PLAYLIST, OTHER_LIST].into_iter().enumerate() {
+        env.set_list(&numbered(1..=100), Some(300));
+        let id = env.subscribe_url(url, 0, false, false).await;
+        assert_eq!(env.check(&id).await.new_items, 0);
+        env.set_list(&numbered(1..=300), Some(300));
+        assert_eq!(env.check(&id).await.new_items, 0, "{url}");
+        assert_eq!(env.seen(&id, &["v101", "v300"]).await, 2);
+
+        // Known whole by now: any number of new items counts.
+        env.set_list(&numbered(1..=320), Some(320));
+        assert_eq!(env.check(&id).await.new_items, 20, "{url}");
+        assert_eq!(env.queued().await.len(), 20 * (n + 1));
+    }
+    env.finish().await;
+}
+
+/// The count of a site may include videos that it hides: the list never looks whole, but its new
+/// videos are downloaded all the same.
+#[tokio::test]
+async fn list_with_hidden_videos_still_gives_its_news() {
+    let env = Env::new().await;
+    env.set_list(&numbered(1..=40), Some(43));
+    let id = env.subscribe_url(PLAYLIST, 1, false, false).await;
+    assert_eq!(env.check(&id).await.new_items, 1);
+    env.set_list(&numbered(1..=42), Some(45));
+    assert_eq!(env.check(&id).await.new_items, 2);
+    env.set_list(&numbered(1..=43), Some(46));
+    assert_eq!(env.check(&id).await.new_items, 1);
+    assert_eq!(env.queued().await, ["v40", "v41", "v42", "v43"]);
+    env.finish().await;
+}
+
 #[tokio::test]
 async fn channel_keeps_the_window_of_the_latest_items() {
     let env = Env::new().await;
-    let id = env
-        .subscribed_before("https://www.youtube.com/@channel", 1..=15)
-        .await;
-    env.set_entries(&numbered((2..=16).rev()));
+    for (n, url) in [
+        "https://www.youtube.com/@channel",
+        "https://videos.example/people/name",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let id = env.subscribed_before(url, 1..=15).await;
+        env.set_entries(&numbered((2..=16).rev()));
+        assert_eq!(env.check(&id).await.new_items, 1);
+        assert_eq!(env.queued().await, vec!["v16"; n + 1]);
+        assert!(env.last_args().contains("--playlist-end 15"), "{url}");
+    }
+    env.finish().await;
+}
+
+/// A first check that queued and recorded the items, but whose outcome was not saved: the next one
+/// still has no title, and must not queue the same videos again.
+#[tokio::test]
+async fn first_check_without_a_saved_outcome_does_not_queue_twice() {
+    let env = Env::new().await;
+    env.set_feed(&[("b", NONE, false), ("a", NONE, false)]);
+    let id = env.subscribe(2, false, false).await;
+    let recorded = ["a", "b"].map(str::to_owned);
+    env.store.mark_items_seen(&id, &recorded, 1).await.unwrap();
+    assert_eq!(env.check(&id).await.new_items, 0);
+    assert!(env.queued().await.is_empty());
+    assert_eq!(
+        env.subscription(&id).await.title.as_deref(),
+        Some("Channel")
+    );
+    env.set_feed(&[("c", NONE, false), ("b", NONE, false), ("a", NONE, false)]);
     assert_eq!(env.check(&id).await.new_items, 1);
-    assert_eq!(env.queued().await, ["v16"]);
-    assert!(env.last_args().contains("--playlist-end 15"));
+    assert_eq!(env.queued().await, ["c"]);
     env.finish().await;
 }

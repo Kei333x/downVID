@@ -93,14 +93,15 @@ impl YtDlpCopies {
     pub async fn probe(dirs: &SearchDirs, bundled_version: Option<&Version>) -> Self {
         let bundled = existing(dirs.exe_dir.as_deref());
         let user = existing(dirs.user_bin.as_deref());
+        let runtime = dirs.runtime.as_deref();
         let bundled_probe = async {
             match bundled_version {
                 Some(known) => Some(known.clone()),
-                None => maybe_ytdlp_version(bundled.as_deref()).await,
+                None => maybe_ytdlp_version(bundled.as_deref(), runtime).await,
             }
         };
         let (bundled_version, user_version) =
-            tokio::join!(bundled_probe, maybe_ytdlp_version(user.as_deref()));
+            tokio::join!(bundled_probe, maybe_ytdlp_version(user.as_deref(), runtime));
         Self {
             bundled: bundled.map(|path| (path, bundled_version)),
             user: user.map(|path| (path, user_version)),
@@ -139,9 +140,9 @@ fn existing(dir: Option<&Path>) -> Option<PathBuf> {
         .filter(|path| path.is_file())
 }
 
-async fn maybe_ytdlp_version(path: Option<&Path>) -> Option<Version> {
+async fn maybe_ytdlp_version(path: Option<&Path>, runtime: Option<&Path>) -> Option<Version> {
     match path {
-        Some(path) => ytdlp_version(path).await,
+        Some(path) => ytdlp_version(path, runtime).await,
         None => None,
     }
 }
@@ -154,9 +155,10 @@ pub async fn resolve_ytdlp(dirs: &SearchDirs, preference: &YtDlpPreference) -> O
         .map(|choice| choice.path)
 }
 
-/// yt-dlp version at `path` (from the cache if the file has not changed).
-pub async fn ytdlp_version(path: &Path) -> Option<Version> {
-    tool_version(Tool::YtDlp, path)
+/// yt-dlp version at `path` (from the cache if the file has not changed). `runtime` as in
+/// [`tool_version`].
+pub async fn ytdlp_version(path: &Path, runtime: Option<&Path>) -> Option<Version> {
+    tool_version(Tool::YtDlp, path, runtime)
         .await
         .and_then(|text| Version::parse(&text))
 }
@@ -189,10 +191,11 @@ fn cache_key(path: &Path) -> Option<CacheKey> {
 }
 
 /// Version (text) of the sidecar `tool` at `path`, from the cache if the file has not changed.
+/// `runtime` is the `TEMP` of the process ([`SearchDirs::runtime`]).
 ///
 /// Only runs that exited with code 0 enter the cache; start errors, timeouts and non-zero
 /// codes (which may be transient, e.g. antivirus) do not: the next call tries again.
-pub async fn tool_version(tool: Tool, path: &Path) -> Option<String> {
+pub async fn tool_version(tool: Tool, path: &Path, runtime: Option<&Path>) -> Option<String> {
     let key = cache_key(path)?;
     if let Some(cached) = VERSION_CACHE
         .lock()
@@ -206,7 +209,9 @@ pub async fn tool_version(tool: Tool, path: &Path) -> Option<String> {
         Tool::Deno => &["--version"],
         Tool::Ffmpeg | Tool::Ffprobe => &["-version"],
     };
-    let (exit, stdout) = run_capture(path, flags, VERSION_TIMEOUT).await.ok()?;
+    let (exit, stdout) = run_capture(path, flags, runtime, VERSION_TIMEOUT)
+        .await
+        .ok()?;
     // Only an exit with code 0 enters the cache (even with unreadable output, which would stay
     // so if run again). A non-zero code, a kill or a timeout may be transient: no caching, the
     // next call tries again.
@@ -228,15 +233,22 @@ pub async fn tool_version(tool: Tool, path: &Path) -> Option<String> {
     version
 }
 
-/// Runs `program args` and returns the outcome and stdout (lines joined by `\n`).
+/// Runs `program args` with `runtime` as `TEMP` (the user's one if it cannot be created) and
+/// returns the outcome and stdout (lines joined by `\n`).
 pub(crate) async fn run_capture(
     program: &Path,
     args: &[&str],
+    runtime: Option<&Path>,
     timeout: Duration,
 ) -> Result<(ExitInfo, String), ProcessError> {
     let mut spec = CommandSpec::new(program).timeout(timeout);
     for arg in args {
         spec = spec.arg(arg);
+    }
+    if let Some(dir) = runtime
+        && tokio::fs::create_dir_all(dir).await.is_ok()
+    {
+        spec = spec.env("TEMP", dir).env("TMP", dir);
     }
     let mut process = RunningProcess::spawn(spec).await?;
     let mut stdout = String::new();

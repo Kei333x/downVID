@@ -542,7 +542,7 @@ pub async fn apply_update(
             updater
                 .download_verified(preference.channel, latest_tag, &expected, &staged)
                 .await?;
-            install::install_ytdlp(user_bin, &staged, latest_tag).await?;
+            install::install_ytdlp(user_bin, &staged, latest_tag, dirs.runtime.as_deref()).await?;
             UpdateAction::Installed(InstalledYtDlp {
                 version: latest_tag.to_owned(),
                 channel: preference.channel,

@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use dv_core::{Container, FormatRequest};
-use dv_sidecar::process::{CommandSpec, OutputLine, ProcessError, RunningProcess};
+use dv_sidecar::process::{CommandSpec, ExitInfo, OutputLine, ProcessError, RunningProcess};
 use serde::Deserialize;
 
 /// Maximum time of a probe: past it, the process tree is killed.
@@ -19,9 +19,12 @@ const MAX_STDERR_LINES: usize = 20;
 pub enum ProbeError {
     #[error("cannot run ffprobe: {0}")]
     Process(#[from] ProcessError),
-    /// `ffprobe` exited with an error: the last stderr line.
+    /// `ffprobe` read the file and refused it: the last stderr line.
     #[error("invalid file: {0}")]
     Invalid(String),
+    /// `ffprobe` ended without judging the file: crash, kill, or an error of the system.
+    #[error("ffprobe did not complete the check: {0}")]
+    Aborted(String),
     #[error("invalid ffprobe response: {0}")]
     Json(#[from] serde_json::Error),
     #[error("the file contains no audio or video streams")]
@@ -189,15 +192,46 @@ async fn probe_with_timeout(
         return Err(ProbeError::Timeout(timeout));
     }
     if !exit.success() {
-        let last = stderr
-            .iter()
-            .rev()
-            .find(|l| !l.trim().is_empty())
-            .cloned()
-            .unwrap_or_else(|| "ffprobe rejected the file".to_owned());
-        return Err(ProbeError::Invalid(last));
+        let last = stderr.iter().rev().find(|l| !l.trim().is_empty());
+        return Err(failure(&exit, last.map(|l| l.trim())));
     }
     parse_probe(&stdout)
+}
+
+/// Endings of the ffprobe messages that report an error of the system. They come with the same
+/// exit code as a damaged file.
+const SYSTEM_ERRORS: &[&str] = &[
+    "Cannot allocate memory",
+    "Not enough space",
+    "Permission denied",
+    "Input/output error",
+    "I/O error",
+    "No such file or directory",
+    "Too many open files",
+    "Resource temporarily unavailable",
+    "Device or resource busy",
+    "Resource device",
+];
+
+/// The file is invalid only if ffprobe refused it: exit code 1 and a message. A crash, a kill or
+/// an error of the system says nothing about the file.
+fn failure(exit: &ExitInfo, message: Option<&str>) -> ProbeError {
+    match message {
+        Some(text)
+            if exit.code == Some(1)
+                && !exit.killed
+                && !SYSTEM_ERRORS.iter().any(|error| text.ends_with(error)) =>
+        {
+            ProbeError::Invalid(text.to_owned())
+        }
+        _ => {
+            let code = exit
+                .code
+                .map_or_else(|| "none".to_owned(), |code| format!("{code:#x}"));
+            let message = message.unwrap_or("no message");
+            ProbeError::Aborted(format!("exit code {code}, {message}"))
+        }
+    }
 }
 
 /// What the caller expects to find besides the streams.
@@ -685,5 +719,60 @@ mod tests {
         let result = probe(&bin, &file).await;
         let _ = std::fs::remove_file(&file);
         assert!(matches!(result, Err(ProbeError::Invalid(_))), "{result:?}");
+    }
+
+    /// A batch file in place of ffprobe: `body` decides how it ends.
+    #[cfg(windows)]
+    async fn probe_with_fake(name: &str, body: &str) -> Result<ProbeReport, ProbeError> {
+        let dir = std::env::temp_dir().join(format!("dv-media-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let fake = dir.join("ffprobe.cmd");
+        std::fs::write(&fake, format!("@echo off\r\n{body}\r\n")).expect("fake");
+        let result = probe(&fake, Path::new("video.mp4")).await;
+        let _ = std::fs::remove_dir_all(&dir);
+        result
+    }
+
+    /// Only a file that ffprobe has read and refused is invalid.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn ffprobe_that_dies_says_nothing_about_the_file() {
+        const KILL_PARENT: &str = "powershell -NoProfile -NonInteractive -Command \"Stop-Process \
+            -Force -Id (Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID)).ParentProcessId\"";
+        for (name, body, code) in [
+            (
+                "crash",
+                ">&2 echo header damaged\r\nexit -1073741819",
+                "0xc0000005",
+            ),
+            ("silent", "exit 1", "0x1"),
+            ("other-code", ">&2 echo header damaged\r\nexit 3", "0x3"),
+            ("killed", KILL_PARENT, "0xffffffff"),
+        ] {
+            let result = probe_with_fake(name, body).await;
+            assert!(
+                matches!(&result, Err(ProbeError::Aborted(text)) if text.contains(code)),
+                "{name}: {result:?}"
+            );
+        }
+        let refused = probe_with_fake("refused", ">&2 echo moov atom not found\r\nexit 1").await;
+        assert!(
+            matches!(&refused, Err(ProbeError::Invalid(text)) if text.contains("moov atom")),
+            "{refused:?}"
+        );
+    }
+
+    /// The system refused, not the file: exit code 1 with a message all the same.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn system_error_is_not_an_invalid_file() {
+        for text in ["Cannot allocate memory", "Permission denied"] {
+            let body = format!(">&2 echo video.mp4: {text}\r\nexit 1");
+            let result = probe_with_fake("system", &body).await;
+            assert!(
+                matches!(result, Err(ProbeError::Aborted(_))),
+                "{text}: {result:?}"
+            );
+        }
     }
 }

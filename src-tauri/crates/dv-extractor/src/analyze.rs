@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use dv_core::{Analysis, AnalyzeResult, ErrorCode, PlaylistEntry, PlaylistInfo, UserError};
+use dv_sidecar::RUNTIME_DIR;
 use dv_sidecar::process::{CommandSpec, OutputLine, ProcessError, RunningProcess};
 
 use crate::errors::{classify_stderr, user_message};
@@ -59,7 +60,7 @@ pub fn fallback_temp_dir() -> PathBuf {
 /// ([`runtime_leftovers`]), in the user's `%TEMP%` the folders would pile up.
 #[must_use]
 pub fn runtime_dir(temp_root: &Path) -> PathBuf {
-    temp_root.join("runtime")
+    temp_root.join(RUNTIME_DIR)
 }
 
 /// Folders left in [`runtime_dir`] by killed processes, to delete. Call it when no yt-dlp is
@@ -79,6 +80,34 @@ pub fn runtime_leftovers(temp_root: &Path) -> Vec<PathBuf> {
         .filter(|entry| entry.file_name().to_string_lossy().starts_with("_MEI"))
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
         .map(|entry| entry.path())
+        .collect()
+}
+
+/// Prefix of a leftover folder that [`detach_runtime_leftovers`] has taken out of use.
+const DETACHED: &str = "_MEI-unused-";
+
+/// Like [`runtime_leftovers`], while yt-dlp may be running: takes out of use, by renaming them, the
+/// folders at least `min_age` old that no process uses, and returns them.
+///
+/// Windows does not rename a folder with an open file, and a running yt-dlp always has its
+/// libraries open: only while it unpacks itself may it have none, for a moment, hence `min_age`.
+#[must_use]
+pub fn detach_runtime_leftovers(temp_root: &Path, min_age: Duration) -> Vec<PathBuf> {
+    runtime_leftovers(temp_root)
+        .into_iter()
+        .filter_map(|dir| {
+            let name = dir.file_name()?.to_str()?;
+            if name.starts_with(DETACHED) {
+                return Some(dir);
+            }
+            let created = std::fs::symlink_metadata(&dir).ok()?.created().ok()?;
+            if created.elapsed().ok()? < min_age {
+                return None;
+            }
+            let detached = dir.with_file_name(format!("{DETACHED}{name}"));
+            std::fs::rename(&dir, &detached).ok()?;
+            Some(detached)
+        })
         .collect()
 }
 

@@ -119,22 +119,12 @@ async fn addresses_printed_by_yt_dlp_are_not_logged_whole() {
     }
 }
 
-/// ffmpeg and ffprobe are not in git (`scripts/fetch-sidecars.ps1`): without them this checks
-/// nothing.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn video_without_sound_is_logged_as_a_warning() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../binaries/ffmpeg");
-    let (ffmpeg, ffprobe) = (dir.join("ffmpeg.exe"), dir.join("ffprobe.exe"));
-    if !ffmpeg.is_file() || !ffprobe.is_file() {
-        return;
-    }
     let _turn = collect().await;
     let h = Harness::new("no-sound", &[]).await;
-    let clip = h.root.join("clip.mp4");
-    common::make_silent_clip(&ffmpeg, &clip);
-    h.set_fake(&[("FAKE_YTDLP_CONTENT", &clip.display().to_string())]);
     let mut config = h.config();
-    config.ffprobe = Some(ffprobe);
+    config.ffprobe = Some(h.fake_ffprobe(&common::streams(&["video"], "mp4", "5.0")));
     let queue = h.start(config).await;
     let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
     h.sink.wait_status(&id, S::Done).await;

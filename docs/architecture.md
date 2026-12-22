@@ -58,7 +58,7 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
 | `dv-media` | Runs ffprobe to verify finished files. |
 | `dv-queue` | The download queue: scheduling, concurrency limits, retries, pause and resume. |
 | `dv-store` | SQLite persistence (history, queue state, subscriptions). |
-| `dv-subs` | Subscriptions and their periodic checks: the latest 15 items of a YouTube channel, the whole of any other list. |
+| `dv-subs` | Subscriptions and their periodic checks: the latest 15 items of a channel, the whole of a playlist. |
 | `dv-sidecar` | Locating the helper executables, checking their versions and updating yt-dlp. |
 | `dv-auth` | Sign-in cookies: stored encrypted, exported to a temporary file for yt-dlp only while an analysis, a download or a subscription check needs them. The sign-in window they are read from is in `src-tauri/src/auth.rs`. |
 

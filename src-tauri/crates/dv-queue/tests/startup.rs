@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::{Harness, from_queued};
-use dv_core::{DownloadId, DownloadStatus};
+use dv_core::{DownloadId, DownloadStatus, ErrorCode};
 use tokio::time::Instant;
 
 use DownloadStatus as S;
@@ -106,6 +106,66 @@ async fn interrupted_downloads_are_forgotten_after_one_start() {
     }
 }
 
+/// Exit while two failed downloads wait for their automatic retry.
+async fn quit_while_waiting_to_retry(h: &Harness) -> Vec<DownloadId> {
+    let mut config = h.config();
+    config.retry_delay = |_, _| Some(Duration::from_secs(600));
+    let queue = h.start(config).await;
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+        h.sink.wait_status(&id, S::Error).await;
+        ids.push(id);
+    }
+    queue.shutdown().await;
+    assert!(h.sink.with(|log| log.given_up.is_empty()));
+    ids.sort_unstable();
+    ids
+}
+
+const FAIL_THEN_OK: &[(&str, &str)] = &[
+    ("FAKE_YTDLP_SCENARIO", "fail-network-then-ok"),
+    ("FAKE_YTDLP_FAILS", "2"),
+];
+
+/// The retry was announced: closing the app must not turn it into a final error.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn retries_pending_at_exit_happen_after_the_restart() {
+    let h = Harness::new("exit-retry", FAIL_THEN_OK).await;
+    let ids = quit_while_waiting_to_retry(&h).await;
+    let queue = restart(&h, true).await;
+    for id in &ids {
+        let row = h.row(id).await;
+        assert_eq!((row.status, row.error), (S::Queued, None));
+        // Still the same series of attempts.
+        assert_eq!((row.attempts, row.finished_at), (1, None));
+    }
+    queue.set_max_concurrent(2).await;
+    for id in &ids {
+        h.sink.wait_status(id, S::Done).await;
+    }
+    queue.shutdown().await;
+    assert!(h.sink.with(|log| log.given_up.is_empty()));
+}
+
+/// Without the resume at startup the errors are final: reported once, all together.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn retries_pending_at_exit_are_reported_if_not_resumed() {
+    let h = Harness::new("exit-given-up", FAIL_THEN_OK).await;
+    let ids = quit_while_waiting_to_retry(&h).await;
+    for resume_on_start in [false, false, true] {
+        restart(&h, resume_on_start).await.shutdown().await;
+        for id in &ids {
+            assert_eq!(h.row(id).await.status, S::Error);
+        }
+    }
+    let expected: Vec<_> = ids
+        .iter()
+        .map(|id| (id.clone(), ErrorCode::Network))
+        .collect();
+    assert_eq!(h.sink.with(|log| log.given_up.clone()), [expected]);
+}
+
 /// `(kind, TEMP existed, TEMP, TMP)` of each invocation of the fake yt-dlp.
 fn temps(h: &Harness) -> Vec<(String, bool, PathBuf, PathBuf)> {
     std::fs::read_to_string(h.state.join("temps"))
@@ -175,6 +235,30 @@ async fn leftovers_of_killed_yt_dlp_are_removed_at_startup() {
     // The queue stays usable while (and after) it cleans up.
     let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
     h.sink.wait_status(&id, S::Done).await;
+    assert!(outside.join("file.part").exists(), "junction followed");
+    queue.shutdown().await;
+}
+
+/// Killed while the app runs: the folders go without waiting for the next start, but not the one
+/// that a running yt-dlp uses.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn leftovers_of_killed_yt_dlp_are_removed_while_running() {
+    let h = Harness::new("runtime-periodic", &[]).await;
+    let mut config = h.config();
+    config.sweep_interval = Duration::from_millis(50);
+    let queue = h.start(config).await;
+    let runtime = h.temp_root.join("runtime");
+    let in_use = folder_with_file(&runtime.join("_MEI0000ab12"));
+    let library = std::fs::File::open(in_use.join("file.part")).unwrap();
+    let outside = folder_with_file(&h.root.join("outside"));
+    common::junction(&runtime.join("_MEI0000cd34"), &outside);
+    for name in ["_MEI0000ef56", "_MEI0000ef57"] {
+        wait_gone(&folder_with_file(&runtime.join(name))).await;
+    }
+    assert!(in_use.join("file.part").exists(), "folder in use touched");
+    drop(library);
+    wait_gone(&in_use).await;
     assert!(outside.join("file.part").exists(), "junction followed");
     queue.shutdown().await;
 }

@@ -4,9 +4,9 @@
 //! the tabs (Videos, Live, Shorts) as nested playlists without a `url`: to get the items you need
 //! the `/videos` tab (see [`feed_url`]).
 //!
-//! A channel lists the newest items first: the first [`CHECK_WINDOW`] are enough. Anywhere else
-//! the new items may be at the end (a playlist) or anywhere (sorted by hand), so the list is read
-//! whole.
+//! A channel lists the newest items first: the first [`CHECK_WINDOW`] are enough, and it may have
+//! tens of thousands. In a playlist the new items may be at the end or anywhere (sorted by hand),
+//! so it is read whole. An address counts as a playlist only if it says so ([`listing`]).
 //!
 //! "The latest N" of a `YouTube` playlist made by a user (`PL…`) are the **last** N: new videos are
 //! added at the end. For any other list they are the first N, because sites list the newest first
@@ -43,8 +43,10 @@ pub struct Feed {
     pub title: Option<String>,
     /// Most recent first (see the module documentation).
     pub items: Vec<FeedItem>,
-    /// All the items were read, not only the latest [`CHECK_WINDOW`].
+    /// The list was read to its end, not only the latest [`CHECK_WINDOW`].
     pub whole: bool,
+    /// The site counts more items than those received: some are hidden, or a page was lost.
+    pub incomplete: bool,
     /// The site lists the oldest first: `items` is in the opposite order.
     pub oldest_first: bool,
 }
@@ -59,6 +61,22 @@ impl Feed {
         } else {
             &self.items[..window]
         }
+    }
+}
+
+/// Why a feed could not be read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FeedError {
+    pub error: UserError,
+    /// It may work in a few minutes. Not for a whole list that takes too long, which would take as
+    /// long again, nor for a site that asks for fewer requests.
+    pub passing: bool,
+}
+
+impl From<UserError> for FeedError {
+    fn from(error: UserError) -> Self {
+        let passing = error.code == ErrorCode::Network;
+        Self { error, passing }
     }
 }
 
@@ -113,29 +131,53 @@ pub fn feed_url(url: &str) -> String {
 /// How a site lists the items of a feed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Listing {
-    /// Channel of `YouTube`: the newest first, and the latest [`CHECK_WINDOW`] are enough.
+    /// Channel, or a page that does not say what it is: the newest first, and the latest
+    /// [`CHECK_WINDOW`] are enough.
     Channel,
     /// Playlist made by a user of `YouTube`: new items are added at the end.
     OldestFirst,
-    /// Any other list.
+    /// Any other playlist.
     NewestFirst,
 }
 
+/// Parts of an address that sites use for playlists.
+const PLAYLIST_SEGMENTS: &[&str] = &[
+    "playlist",
+    "playlists",
+    "sets",
+    "album",
+    "albums",
+    "showcase",
+    "showcases",
+    "series",
+];
+
 fn listing(url: &str) -> Listing {
     let Ok(url) = url::Url::parse(url.trim()) else {
-        return Listing::NewestFirst;
+        return Listing::Channel;
     };
     let host = url.host_str().unwrap_or_default();
-    if host != "youtube.com" && !host.ends_with(".youtube.com") {
-        return Listing::NewestFirst;
+    if host == "youtube.com" || host.ends_with(".youtube.com") {
+        let list = url
+            .query_pairs()
+            .find(|(key, value)| key == "list" && !value.is_empty());
+        return match list {
+            None => Listing::Channel,
+            Some((_, id)) if id.starts_with("PL") => Listing::OldestFirst,
+            Some(_) => Listing::NewestFirst,
+        };
     }
-    let list = url
-        .query_pairs()
-        .find(|(key, value)| key == "list" && !value.is_empty());
-    match list {
-        None => Listing::Channel,
-        Some((_, id)) if id.starts_with("PL") => Listing::OldestFirst,
-        Some(_) => Listing::NewestFirst,
+    let is_playlist = url.path_segments().is_some_and(|mut segments| {
+        segments.any(|segment| {
+            PLAYLIST_SEGMENTS
+                .iter()
+                .any(|name| segment.eq_ignore_ascii_case(name))
+        })
+    });
+    if is_playlist {
+        Listing::NewestFirst
+    } else {
+        Listing::Channel
     }
 }
 
@@ -248,8 +290,31 @@ fn parse_entry(entry: &Value) -> Option<FeedItem> {
     })
 }
 
+/// `true` if the site says that the list has more items than those received.
+fn is_incomplete(root: &Value) -> bool {
+    let received = root
+        .get("entries")
+        .and_then(Value::as_array)
+        .map_or(0, Vec::len);
+    root.get("playlist_count")
+        .and_then(Value::as_u64)
+        .is_some_and(|count| u64::try_from(received).is_ok_and(|received| received < count))
+}
+
 /// Reads the feed of `url`.
-pub async fn fetch_feed(url: &str, tools: &AnalyzeTools) -> Result<Feed, UserError> {
+pub async fn fetch_feed(url: &str, tools: &AnalyzeTools) -> Result<Feed, FeedError> {
+    let timeout = match listing(url) {
+        Listing::Channel => FEED_TIMEOUT,
+        Listing::OldestFirst | Listing::NewestFirst => WHOLE_FEED_TIMEOUT,
+    };
+    fetch_within(url, tools, timeout).await
+}
+
+async fn fetch_within(
+    url: &str,
+    tools: &AnalyzeTools,
+    timeout: Duration,
+) -> Result<Feed, FeedError> {
     validate_url(url)?;
     // Declared before the process, so that the process is released first.
     let cookies = cookies_copy(url, tools)?;
@@ -261,21 +326,20 @@ pub async fn fetch_feed(url: &str, tools: &AnalyzeTools) -> Result<Feed, UserErr
             tools,
             cookies.as_ref().map(CookieCopy::path),
         )?)
-        .timeout(if whole {
-            WHOLE_FEED_TIMEOUT
-        } else {
-            FEED_TIMEOUT
-        });
+        .timeout(timeout);
     let output = run(spec, MAX_JSON_BYTES).await?;
     if output.timed_out {
-        return Err(UserError {
-            code: ErrorCode::Network,
-            message: user_message(ErrorCode::Network).to_owned(),
-            detail: Some("Reading the channel exceeded the time limit".to_owned()),
+        return Err(FeedError {
+            error: UserError {
+                code: ErrorCode::Network,
+                message: user_message(ErrorCode::Network).to_owned(),
+                detail: Some("Reading the channel exceeded the time limit".to_owned()),
+            },
+            passing: !whole,
         });
     }
     if !output.success {
-        return Err(classify_stderr(&output.stderr));
+        return Err(classify_stderr(&output.stderr).into());
     }
     let root: Value = lenient::from_str(&output.stdout).map_err(|err| UserError {
         code: ErrorCode::Unknown,
@@ -287,7 +351,8 @@ pub async fn fetch_feed(url: &str, tools: &AnalyzeTools) -> Result<Feed, UserErr
             code: ErrorCode::Unsupported,
             message: NOT_A_FEED.to_owned(),
             detail: None,
-        });
+        }
+        .into());
     }
     let (title, mut items) = feed_from_root(&root);
     let oldest_first = listing == Listing::OldestFirst;
@@ -307,6 +372,7 @@ pub async fn fetch_feed(url: &str, tools: &AnalyzeTools) -> Result<Feed, UserErr
         title,
         items,
         whole,
+        incomplete: whole && is_incomplete(&root),
         oldest_first,
     })
 }
@@ -520,7 +586,7 @@ mod tests {
     }
 
     #[test]
-    fn only_channels_are_read_in_part() {
+    fn only_playlists_are_read_whole() {
         for (url, window, oldest_first) in [
             ("https://www.youtube.com/@channel", true, false),
             ("https://m.youtube.com/@channel/streams", true, false),
@@ -529,13 +595,64 @@ mod tests {
             ("https://music.youtube.com/playlist?list=PL123", false, true),
             ("https://www.youtube.com/watch?v=a&list=PL123", false, true),
             ("https://www.youtube.com/playlist?list=UU123", false, false),
-            ("https://videos.example/people/name", false, false),
-            ("https://videos.example/?list=PL123", false, false),
+            ("https://www.youtube.com/@channel/playlists", true, false),
+            ("https://videos.example/people/name", true, false),
+            ("https://videos.example/?list=PL123", true, false),
+            ("https://videos.example/playlistings/a", true, false),
+            ("https://videos.example/name?tab=playlists", true, false),
+            ("https://videos.example/Playlist/name", false, false),
+            ("https://videos.example/name/playlists/5", false, false),
+            ("https://music.example/name/sets/first", false, false),
+            ("https://music.example/album/first", false, false),
+            ("https://music.example/name/albums/5", false, false),
+            ("https://videos.example/showcase/123", false, false),
+            ("https://videos.example/series/name", false, false),
         ] {
             let args = strings(&feed_args(url, &tools(), None).unwrap());
             assert_eq!(args.contains(&"--playlist-end".to_owned()), window, "{url}");
             assert_eq!(listing(url) == Listing::OldestFirst, oldest_first, "{url}");
         }
+    }
+
+    #[test]
+    fn list_is_incomplete_only_if_the_site_counts_more_items() {
+        for (json, incomplete) in [
+            (r#"{"entries":[{},{}],"playlist_count":3}"#, true),
+            (r#"{"entries":[{},{}],"playlist_count":2}"#, false),
+            (r#"{"entries":[{},null],"playlist_count":2}"#, false),
+            (r#"{"entries":[{}],"playlist_count":null}"#, false),
+            (r#"{"entries":[]}"#, false),
+        ] {
+            let root: Value = serde_json::from_str(json).unwrap();
+            assert_eq!(is_incomplete(&root), incomplete, "{json}");
+        }
+    }
+
+    /// A list that is too long would take as long again in a few minutes.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn timeout_of_a_whole_list_is_not_passing() {
+        let root = std::env::temp_dir().join(format!("dv-feed-timeout-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let yt_dlp = root.join("yt-dlp.cmd");
+        std::fs::write(&yt_dlp, "@ping -n 60 127.0.0.1 >nul\r\n").unwrap();
+        let tools = AnalyzeTools {
+            yt_dlp,
+            temp_dir: Some(root.join("temp")),
+            ..tools()
+        };
+        for (url, passing) in [
+            ("https://www.youtube.com/playlist?list=PL123", false),
+            ("https://www.youtube.com/@channel", true),
+        ] {
+            let err = fetch_within(url, &tools, Duration::from_millis(50))
+                .await
+                .unwrap_err();
+            assert_eq!(err.error.code, ErrorCode::Network);
+            assert_eq!(err.passing, passing, "{url}");
+        }
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
@@ -584,7 +701,8 @@ mod tests {
         let err = fetch_feed("https://www.youtube.com/@channel", &tools)
             .await
             .unwrap_err();
-        assert_eq!(err.message, YT_DLP_MISSING);
+        assert_eq!(err.error.message, YT_DLP_MISSING);
+        assert!(!err.passing);
         // Only the folder for yt-dlp's own files stays.
         let left: Vec<_> = std::fs::read_dir(root.join("temp"))
             .unwrap()

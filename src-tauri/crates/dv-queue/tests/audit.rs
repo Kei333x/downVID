@@ -11,8 +11,8 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use common::{Harness, from_queued};
-use dv_core::{DownloadNotice, DownloadStatus, ErrorCode, ProgressPhase};
+use common::{Harness, from_queued, streams};
+use dv_core::{Container, DownloadNotice, DownloadStatus, ErrorCode, FormatRequest, ProgressPhase};
 
 use DownloadStatus as S;
 
@@ -421,59 +421,108 @@ async fn preexisting_file_outside_the_folder_is_not_deleted() {
     queue.shutdown().await;
 }
 
-/// ffmpeg and ffprobe, not in git (`scripts/fetch-sidecars.ps1`): without them the tests on the
-/// verification of the final file check nothing.
-fn ffmpeg_tools() -> Option<(PathBuf, PathBuf)> {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../binaries/ffmpeg");
-    let tools = (dir.join("ffmpeg.exe"), dir.join("ffprobe.exe"));
-    (tools.0.is_file() && tools.1.is_file()).then_some(tools)
-}
+const FINAL_FILE: &str = "Fake Video [fake0001].mp4";
+/// What ffprobe says of a file that it cannot read.
+const REFUSED: &str = ">&2 echo moov atom not found\r\nexit 1";
 
-/// yt-dlp does not download again a final file that exists: a rejected one left in place would
+/// yt-dlp does not download again a final file that exists: an unreadable one left in place would
 /// make every retry fail.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn rejected_file_is_deleted_so_that_retry_can_succeed() {
-    let Some((ffmpeg, ffprobe)) = ffmpeg_tools() else {
-        return;
+async fn unreadable_file_is_deleted_so_that_retry_can_succeed() {
+    let good = streams(&["video", "audio"], "mp4", "5.0");
+    for (name, answer) in [
+        ("refused", REFUSED.to_owned()),
+        ("no-streams", "echo {}".to_owned()),
+        ("zero-duration", streams(&["video", "audio"], "mp4", "0")),
+    ] {
+        let h = Harness::new(name, &[("FAKE_YTDLP_KEEP_EXISTING", "1")]).await;
+        let mut config = h.config();
+        config.ffprobe = Some(h.fake_ffprobe(&answer));
+        let queue = h.start(config).await;
+        let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+
+        h.sink.wait_status(&id, S::Error).await;
+        let file = h.output.join(FINAL_FILE);
+        assert!(!file.exists(), "{name}: unreadable file left in place");
+        let row = h.row(&id).await;
+        let error = row.error.expect("error");
+        assert_eq!(error.code, ErrorCode::FfmpegFailed, "{name}");
+        assert!(error.message.contains("Retry"), "{name}: {error:?}");
+        assert_eq!(row.output_path, None, "{name}");
+
+        h.fake_ffprobe(&good);
+        queue.retry(&id).await.unwrap();
+        h.sink.wait_status(&id, S::Done).await;
+        assert_eq!(
+            h.row(&id).await.output_path,
+            Some(file.display().to_string())
+        );
+        h.sink.assert_valid_sequences(&from_queued());
+        queue.shutdown().await;
+    }
+}
+
+/// A readable file that is not what was asked for would come back the same: it is kept, and the
+/// message does not promise that a retry helps.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn readable_file_that_does_not_match_the_request_is_kept() {
+    let h = Harness::new("mismatch", &[("FAKE_YTDLP_KEEP_EXISTING", "1")]).await;
+    let file = h.output.join(FINAL_FILE);
+    let path = Some(file.display().to_string());
+    let exact = |video: Option<&str>, audio: Option<&str>| FormatRequest::Exact {
+        video_format_id: video.map(str::to_owned),
+        audio_format_id: audio.map(str::to_owned),
+        container: Container::Mp4,
     };
-    let h = Harness::new("rejected", &[("FAKE_YTDLP_KEEP_EXISTING", "1")]).await;
+    let preset = h.new_download(true).request;
     let mut config = h.config();
-    config.ffprobe = Some(ffprobe);
+    config.ffprobe = Some(h.fake_ffprobe("exit 1"));
     let queue = h.start(config).await;
-    let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    for (request, kinds, container) in [
+        (preset.clone(), &["audio"][..], "mp4"),
+        (exact(Some("1"), Some("2")), &["video"][..], "mp4"),
+        (exact(None, Some("2")), &["video", "audio"][..], "mp4"),
+        (preset, &["video", "audio"][..], "ogg"),
+    ] {
+        h.fake_ffprobe(&streams(kinds, container, "5.0"));
+        let mut new = h.new_download(true);
+        new.request = request;
+        let id = queue.enqueue(new).await.unwrap().id;
+        h.sink.wait_status(&id, S::Error).await;
+        let first = h.row(&id).await;
+        assert!(file.exists(), "{first:?}");
+        assert_eq!(first.output_path, path);
+        let error = first.error.expect("error");
+        assert_eq!(error.code, ErrorCode::FfmpegFailed);
+        assert!(!error.message.contains("Retry"), "{}", error.message);
+        assert!(error.message.contains("kept"), "{}", error.message);
+        let written = std::fs::metadata(&file).unwrap().modified().unwrap();
 
-    h.sink.wait_status(&id, S::Error).await;
-    let file = h.output.join("Fake Video [fake0001].mp4");
-    assert!(!file.exists(), "rejected file left in place");
-    let row = h.row(&id).await;
-    assert_eq!(row.error.map(|e| e.code), Some(ErrorCode::FfmpegFailed));
-    assert_eq!(row.output_path, None);
-
-    let clip = h.root.join("clip.mp4");
-    common::make_silent_clip(&ffmpeg, &clip);
-    h.set_fake(&[
-        ("FAKE_YTDLP_KEEP_EXISTING", "1"),
-        ("FAKE_YTDLP_CONTENT", &clip.display().to_string()),
-    ]);
-    queue.retry(&id).await.unwrap();
-    h.sink.wait_status(&id, S::Done).await;
-    assert_eq!(
-        h.row(&id).await.output_path,
-        Some(file.display().to_string())
-    );
+        // Neither downloaded again nor lost.
+        queue.retry(&id).await.unwrap();
+        h.sink
+            .wait_until("second failure", |log| log.count(&id, S::Error) == 2)
+            .await;
+        let second = h.row(&id).await;
+        assert_eq!(second.error, Some(error));
+        assert_eq!(second.output_path, path);
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().modified().unwrap(),
+            written
+        );
+        queue.remove(&id, true).await.unwrap();
+        assert!(!file.exists());
+    }
     h.sink.assert_valid_sequences(&from_queued());
     queue.shutdown().await;
 }
 
-/// A rejected file is deleted only if this download created it: not one that was there before, nor
-/// one that belongs to another completed download.
+/// An unreadable file is deleted only if this download created it: not one that was there before,
+/// nor one that belongs to another completed download.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn rejected_file_of_someone_else_is_kept() {
-    let Some((_, ffprobe)) = ffmpeg_tools() else {
-        return;
-    };
+async fn unreadable_file_of_someone_else_is_kept() {
     let h = Harness::new("rejected-other", &[("FAKE_YTDLP_KEEP_EXISTING", "1")]).await;
-    let file = h.output.join("Fake Video [fake0001].mp4");
+    let file = h.output.join(FINAL_FILE);
     let path = Some(file.display().to_string());
 
     // Completed by another download, a moment ago (no verification configured).
@@ -482,7 +531,7 @@ async fn rejected_file_of_someone_else_is_kept() {
     h.sink.wait_status(&first, S::Done).await;
     queue.shutdown().await;
     let mut config = h.config();
-    config.ffprobe = Some(ffprobe);
+    config.ffprobe = Some(h.fake_ffprobe(REFUSED));
     let queue = h.start(config).await;
     let second = queue.enqueue(h.new_download(true)).await.unwrap().id;
     h.sink.wait_status(&second, S::Error).await;
@@ -494,24 +543,34 @@ async fn rejected_file_of_someone_else_is_kept() {
     let third = queue.enqueue(h.new_download(true)).await.unwrap().id;
     h.sink.wait_status(&third, S::Error).await;
     assert!(file.exists(), "file older than the download deleted");
-    assert_eq!(h.row(&third).await.output_path, path);
+    let row = h.row(&third).await;
+    assert_eq!(row.output_path, path);
+    let message = row.error.expect("error").message;
+    assert!(message.contains("delete it"), "{message}");
     h.sink.assert_valid_sequences(&from_queued());
     queue.shutdown().await;
 }
 
-/// ffprobe that cannot run says nothing about the file: it is not deleted.
+/// ffprobe that crashes, or that cannot run, says nothing about the file: it is not deleted.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unverified_file_is_kept() {
     let h = Harness::new("unverified", &[]).await;
-    let mut config = h.config();
-    config.ffprobe = Some(h.root.join("ffprobe-nonexistent.exe"));
-    let queue = h.start(config).await;
-    let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
-    h.sink.wait_status(&id, S::Error).await;
-    let path = h.row(&id).await.output_path.expect("path kept");
-    assert!(Path::new(&path).exists());
+    for ffprobe in [
+        h.root.join("ffprobe-nonexistent.exe"),
+        h.fake_ffprobe("exit -1073741819"),
+    ] {
+        let mut config = h.config();
+        config.ffprobe = Some(ffprobe);
+        let queue = h.start(config).await;
+        let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+        h.sink.wait_status(&id, S::Error).await;
+        let row = h.row(&id).await;
+        assert!(Path::new(&row.output_path.expect("path kept")).exists());
+        let message = row.error.expect("error").message;
+        assert!(!message.contains("is not valid"), "{message}");
+        queue.shutdown().await;
+    }
     h.sink.assert_valid_sequences(&from_queued());
-    queue.shutdown().await;
 }
 
 /// Only the first video of an address that turns out to be a list is downloaded: it must not look
@@ -593,15 +652,9 @@ async fn untitled_video_of_a_page_takes_its_data_from_the_list() {
 /// A completed video without an audio track says so on its row and in the `Done` event.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn completed_video_without_sound_carries_a_notice() {
-    let Some((ffmpeg, ffprobe)) = ffmpeg_tools() else {
-        return;
-    };
     let h = Harness::new("notice", &[]).await;
-    let clip = h.root.join("clip.mp4");
-    common::make_silent_clip(&ffmpeg, &clip);
-    h.set_fake(&[("FAKE_YTDLP_CONTENT", &clip.display().to_string())]);
     let mut config = h.config();
-    config.ffprobe = Some(ffprobe);
+    config.ffprobe = Some(h.fake_ffprobe(&streams(&["video"], "mp4", "5.0")));
     let queue = h.start(config).await;
     let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
     h.sink.wait_status(&id, S::Done).await;

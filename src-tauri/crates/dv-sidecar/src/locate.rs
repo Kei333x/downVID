@@ -48,14 +48,22 @@ pub struct SearchDirs {
     pub user_bin: Option<PathBuf>,
     /// Folder of the app executable.
     pub exe_dir: Option<PathBuf>,
+    /// `TEMP` of the yt-dlp whose version is read: it unpacks itself there, and leaves the files
+    /// behind if it is killed. The app cleans this folder, never the user's `TEMP`.
+    pub runtime: Option<PathBuf>,
 }
 
+/// Folder of the app's temporary files where yt-dlp unpacks itself.
+pub const RUNTIME_DIR: &str = "runtime";
+
 impl SearchDirs {
-    /// Real folders: `%LOCALAPPDATA%\downVID\bin` and the current executable's folder.
+    /// Real folders: `bin` and `temp\runtime` of `%LOCALAPPDATA%\downVID`, and the current
+    /// executable's folder.
     pub fn from_env() -> Self {
+        let local = std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("downVID"));
         Self {
-            user_bin: std::env::var_os("LOCALAPPDATA")
-                .map(|dir| PathBuf::from(dir).join("downVID").join("bin")),
+            user_bin: local.as_deref().map(|dir| dir.join("bin")),
+            runtime: local.map(|dir| dir.join("temp").join(RUNTIME_DIR)),
             exe_dir: std::env::current_exe()
                 .ok()
                 .and_then(|exe| exe.parent().map(Path::to_path_buf)),
@@ -104,6 +112,7 @@ mod tests {
         let dirs = SearchDirs {
             user_bin: Some(user.clone()),
             exe_dir: Some(exe),
+            runtime: None,
         };
         assert_eq!(
             dirs.locate(Tool::YtDlp),
@@ -119,6 +128,7 @@ mod tests {
         let dirs = SearchDirs {
             user_bin: Some(user),
             exe_dir: Some(exe.clone()),
+            runtime: None,
         };
         assert_eq!(
             dirs.locate(Tool::Deno),
@@ -136,6 +146,7 @@ mod tests {
         let dirs = SearchDirs {
             user_bin: None,
             exe_dir: Some(exe.clone()),
+            runtime: None,
         };
         assert_eq!(
             dirs.locate(Tool::Ffmpeg),
@@ -157,6 +168,7 @@ mod tests {
         let dirs = SearchDirs {
             user_bin: Some(user.clone()),
             exe_dir: Some(exe.clone()),
+            runtime: None,
         };
         assert_eq!(dirs.locate(Tool::Ffmpeg), Some(exe.join(&name)));
         std::fs::write(exe.join("ffmpeg").join(&name), b"").unwrap();
@@ -176,6 +188,7 @@ mod tests {
         let dirs = SearchDirs {
             user_bin: None,
             exe_dir: Some(exe),
+            runtime: None,
         };
         assert_eq!(dirs.locate(Tool::Deno), None);
     }
@@ -185,6 +198,7 @@ mod tests {
         let dirs = SearchDirs {
             user_bin: None,
             exe_dir: Some(temp_dir("none")),
+            runtime: None,
         };
         assert_eq!(dirs.locate(Tool::Ffmpeg), None);
     }
@@ -196,6 +210,7 @@ mod tests {
         let dirs = SearchDirs {
             user_bin: None,
             exe_dir: Some(exe),
+            runtime: None,
         };
         assert_eq!(dirs.locate(Tool::Ffprobe), None);
     }

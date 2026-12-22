@@ -214,6 +214,7 @@ impl Dirs {
         let dirs = SearchDirs {
             user_bin: Some(root.join("user")),
             exe_dir: Some(root.join("exe")),
+            runtime: Some(root.join("temp").join("runtime")),
         };
         Self { root, dirs }
     }
@@ -259,7 +260,7 @@ impl Drop for Dirs {
 }
 
 async fn version_of(path: &Path) -> Option<String> {
-    ytdlp_version(path).await.map(|v| v.to_string())
+    ytdlp_version(path, None).await.map(|v| v.to_string())
 }
 
 fn stable() -> YtDlpPreference {
@@ -1035,4 +1036,23 @@ async fn e2e_real_github_stable_release() {
     eprintln!("yt-dlp.exe {tag}: {size} bytes, SHA-256 {}", hex(&expected));
     assert!(size > 1024 * 1024);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// yt-dlp unpacks itself into `TEMP` and leaves the files there if it is killed: never in the
+/// folder of the user, which the app does not clean.
+#[tokio::test]
+async fn version_checks_unpack_in_the_folder_of_the_app() {
+    let server = Server::start();
+    server.publish(Channel::Stable, "2026.10.26", &fake("2026.10.26"));
+    let dirs = Dirs::new("runtime").with_bundled("2026.10.01");
+    apply(&server.updater(), &dirs.dirs, &stable(), "2026.10.26")
+        .await
+        .unwrap();
+    resolve_ytdlp(&dirs.dirs, &stable()).await.unwrap();
+    let used = std::fs::read_to_string(dirs.root.join("fake-temp.log")).unwrap();
+    assert!(used.lines().count() >= 2, "{used}");
+    let expected = dirs.dirs.runtime.clone().unwrap();
+    for line in used.lines() {
+        assert_eq!(Path::new(line), expected);
+    }
 }

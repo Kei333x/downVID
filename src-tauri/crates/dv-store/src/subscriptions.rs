@@ -14,6 +14,37 @@ const COLUMNS: &str = "id, url, title, request, subtitles, output_dir, check_eve
     skip_shorts, skip_live, download_latest, last_check_at, last_error, queued_total, created_at, \
     retry_at, whole_read";
 
+/// How much of a feed a subscription has recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemsKnown {
+    /// Only the first items: the feed is a channel, or the subscription is older than the reading
+    /// of whole lists.
+    First,
+    /// The list was read to its end, but the site counted more items: some are hidden, or a page
+    /// was lost.
+    Incomplete,
+    All,
+}
+
+impl ItemsKnown {
+    fn to_db(self) -> i64 {
+        match self {
+            Self::First => 0,
+            Self::All => 1,
+            Self::Incomplete => 2,
+        }
+    }
+
+    fn from_db(value: i64) -> Result<Self, StoreError> {
+        match value {
+            0 => Ok(Self::First),
+            1 => Ok(Self::All),
+            2 => Ok(Self::Incomplete),
+            _ => Err(StoreError::Corrupt(format!("whole_read = {value}"))),
+        }
+    }
+}
+
 /// A subscription with the data the UI does not see.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SubscriptionRecord {
@@ -23,9 +54,7 @@ pub struct SubscriptionRecord {
     pub download_latest: u32,
     /// Next check after a temporary failure, instead of the one given by the interval.
     pub retry_at: Option<i64>,
-    /// All the items of the feed have been read at least once. A checked subscription without it
-    /// may be older than the reading of whole feeds, and know only the first items.
-    pub whole_read: bool,
+    pub items_known: ItemsKnown,
 }
 
 impl SubscriptionRecord {
@@ -202,8 +231,8 @@ impl Store {
     }
 
     /// Saves the outcome of a check: time and error (`None` = succeeded), `queued_total`
-    /// increased by `queued`, title updated only if `title` is known. The next check is the one
-    /// given by the interval: see [`Self::set_check_retry`].
+    /// increased by `queued`, title updated only if `title` is known. The next check is at
+    /// `retry_at` or, without it, when the interval has elapsed.
     pub async fn record_check(
         &self,
         id: &SubscriptionId,
@@ -211,14 +240,16 @@ impl Store {
         error: Option<&UserError>,
         queued: u32,
         title: Option<&str>,
+        retry_at: Option<i64>,
     ) -> Result<(), StoreError> {
         let error = error.map(serde_json::to_string).transpose()?;
         let result = sqlx::query(
-            "UPDATE subscriptions SET last_check_at = ?, last_error = ?, retry_at = NULL, \
+            "UPDATE subscriptions SET last_check_at = ?, last_error = ?, retry_at = ?, \
              queued_total = queued_total + ?, title = COALESCE(?, title) WHERE id = ?",
         )
         .bind(now_ms)
         .bind(error)
+        .bind(retry_at)
         .bind(i64::from(queued))
         .bind(title)
         .bind(&id.0)
@@ -230,23 +261,14 @@ impl Store {
         Ok(())
     }
 
-    /// Has the next check done at `retry_at`, without waiting for the interval.
-    pub async fn set_check_retry(
+    /// Records how much of the feed is known.
+    pub async fn set_items_known(
         &self,
         id: &SubscriptionId,
-        retry_at: i64,
+        known: ItemsKnown,
     ) -> Result<(), StoreError> {
-        sqlx::query("UPDATE subscriptions SET retry_at = ? WHERE id = ?")
-            .bind(retry_at)
-            .bind(&id.0)
-            .execute(&self.pool)
-            .await?;
-        Ok(())
-    }
-
-    /// Records that all the items of the feed have been read once.
-    pub async fn set_whole_read(&self, id: &SubscriptionId) -> Result<(), StoreError> {
-        sqlx::query("UPDATE subscriptions SET whole_read = 1 WHERE id = ?")
+        sqlx::query("UPDATE subscriptions SET whole_read = ? WHERE id = ?")
+            .bind(known.to_db())
             .bind(&id.0)
             .execute(&self.pool)
             .await?;
@@ -311,7 +333,7 @@ fn row_to_record(row: &SqliteRow) -> Result<SubscriptionRecord, StoreError> {
         },
         download_latest: to_u32(row, "download_latest")?,
         retry_at: row.try_get("retry_at")?,
-        whole_read: row.try_get("whole_read")?,
+        items_known: ItemsKnown::from_db(row.try_get("whole_read")?)?,
     })
 }
 
@@ -489,7 +511,7 @@ mod tests {
             .subscription
             .id;
         store
-            .record_check(&id, 100, None, 3, Some("Channel"))
+            .record_check(&id, 100, None, 3, Some("Channel"), None)
             .await
             .unwrap();
         let err = UserError {
@@ -498,7 +520,7 @@ mod tests {
             detail: Some("detail".to_owned()),
         };
         store
-            .record_check(&id, 200, Some(&err), 0, None)
+            .record_check(&id, 200, Some(&err), 0, None, None)
             .await
             .unwrap();
         let sub = store
@@ -512,7 +534,10 @@ mod tests {
         assert_eq!(sub.last_error, Some(err));
         assert_eq!(sub.queued_total, 3);
 
-        store.record_check(&id, 300, None, 2, None).await.unwrap();
+        store
+            .record_check(&id, 300, None, 2, None, None)
+            .await
+            .unwrap();
         let sub = store
             .get_subscription(&id)
             .await
@@ -551,11 +576,11 @@ mod tests {
             .unwrap();
         let now = 1_000 * minute;
         store
-            .record_check(&fresh, now - 59 * minute, None, 0, None)
+            .record_check(&fresh, now - 59 * minute, None, 0, None, None)
             .await
             .unwrap();
         store
-            .record_check(&expired, now - 60 * minute, None, 0, None)
+            .record_check(&expired, now - 60 * minute, None, 0, None, None)
             .await
             .unwrap();
         let mut sub = off.subscription;

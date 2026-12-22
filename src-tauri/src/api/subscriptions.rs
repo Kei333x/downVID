@@ -58,7 +58,7 @@ fn store_error(err: &StoreError) -> UserError {
 
 fn subs_error(err: &SubsError) -> UserError {
     match err {
-        SubsError::Store(err) => store_error(err),
+        SubsError::Store(err) | SubsError::NotSaved { source: err, .. } => store_error(err),
         SubsError::NotFound(id) => store_error(&StoreError::SubscriptionNotFound(id.clone())),
     }
 }
@@ -93,48 +93,84 @@ pub async fn add_subscription(
         .insert_subscription(&subscription, now_ms())
         .await
         .map_err(|err| store_error(&err))?;
-    let id = record.subscription.id;
-    let checked = first_check(&state, &id).await;
-    keep_only_if_checked(&state.store, &id, checked).await
+    let checked = first_check(&state, &record.subscription.id).await;
+    keep_only_if_checked(&state.store, &record.subscription, checked).await
+}
+
+/// Failure of the first check of a new subscription.
+#[derive(Debug)]
+struct FirstCheckError {
+    error: UserError,
+    /// Downloads queued before the failure.
+    queued: u32,
 }
 
 /// First check of a new subscription: reads the title and records (or enqueues) the content
 /// already published. An unreadable feed is not an error: it ends up in `last_error`.
-async fn first_check(state: &Downloads, id: &SubscriptionId) -> Result<Subscription, UserError> {
-    state
+async fn first_check(
+    state: &Downloads,
+    id: &SubscriptionId,
+) -> Result<Subscription, FirstCheckError> {
+    let checked = state
         .subs
         .checker
         .check_id(id, false)
         .await
-        .map_err(|err| subs_error(&err))?;
+        .map_err(|err| FirstCheckError {
+            queued: err.queued(),
+            error: subs_error(&err),
+        })?;
+    let queued = checked.map_or(0, |checked| checked.new_items);
+    let unread = |err: &StoreError| FirstCheckError {
+        error: store_error(err),
+        queued,
+    };
     let current = state
         .store
         .get_subscription(id)
         .await
-        .map_err(|err| store_error(&err))?
-        .ok_or_else(|| store_error(&StoreError::SubscriptionNotFound(id.clone())))?;
+        .map_err(|err| unread(&err))?
+        .ok_or_else(|| unread(&StoreError::SubscriptionNotFound(id.clone())))?;
     // The link is neither a channel nor a playlist.
     match rejected_first_check(&current.subscription) {
-        Some(error) => Err(error),
+        Some(error) => Err(FirstCheckError { error, queued }),
         None => Ok(current.subscription),
     }
 }
 
 /// A command that fails must leave nothing behind: a subscription reported as not added would
 /// keep downloading, and adding it again would answer that it already exists.
+///
+/// Not if downloads are already in the list: the subscription exists, and its next check completes
+/// the first one.
 async fn keep_only_if_checked(
     store: &Store,
-    id: &SubscriptionId,
-    checked: Result<Subscription, UserError>,
+    added: &Subscription,
+    checked: Result<Subscription, FirstCheckError>,
 ) -> Result<Subscription, UserError> {
-    if checked.is_err() {
-        match store.delete_subscription(id).await {
-            // `SubscriptionNotFound`: deleted by the user in the meantime.
-            Ok(()) | Err(StoreError::SubscriptionNotFound(_)) => {}
-            Err(err) => log::error!("subscription {id} not added but not deleted: {err}"),
-        }
+    let id = &added.id;
+    let FirstCheckError { error, queued } = match checked {
+        Ok(subscription) => return Ok(subscription),
+        Err(failure) => failure,
+    };
+    if queued > 0 {
+        log::warn!(
+            "subscription {id}: first check not completed after queueing {queued} downloads: {}",
+            error.detail.as_deref().unwrap_or(&error.message)
+        );
+        return match store.get_subscription(id).await {
+            Ok(Some(record)) => Ok(record.subscription),
+            // Deleted by the user in the meantime.
+            Ok(None) => Err(error),
+            Err(_) => Ok(added.clone()),
+        };
     }
-    checked
+    match store.delete_subscription(id).await {
+        // `SubscriptionNotFound`: deleted by the user in the meantime.
+        Ok(()) | Err(StoreError::SubscriptionNotFound(_)) => {}
+        Err(err) => log::error!("subscription {id} not added but not deleted: {err}"),
+    }
+    Err(error)
 }
 
 /// Changes the quality, folder, interval, filters or enabled state of a subscription.
@@ -240,7 +276,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn failed_first_check_leaves_no_subscription() {
+    async fn failed_first_check_leaves_no_subscription_unless_it_queued_something() {
         let store = Store::open_in_memory().await.unwrap();
         let new = NewSubscription {
             url: "https://videos.example/list".to_owned(),
@@ -254,13 +290,23 @@ mod tests {
         };
         let added = store.insert_subscription(&new, 1).await.unwrap();
         let added = added.subscription;
-        let kept = keep_only_if_checked(&store, &added.id, Ok(added.clone())).await;
+        let kept = keep_only_if_checked(&store, &added, Ok(added.clone())).await;
         assert_eq!(kept.unwrap(), added);
         assert_eq!(store.list_subscriptions().await.unwrap().len(), 1);
 
-        let failure = store_error(&StoreError::Corrupt("x".to_owned()));
-        let failed = keep_only_if_checked(&store, &added.id, Err(failure.clone())).await;
-        assert_eq!(failed.unwrap_err(), failure);
+        // Its downloads are in the list: they must not look like those of a failed command.
+        let failure = |queued| {
+            Err(FirstCheckError {
+                error: store_error(&StoreError::Corrupt("x".to_owned())),
+                queued,
+            })
+        };
+        let kept = keep_only_if_checked(&store, &added, failure(2)).await;
+        assert_eq!(kept.unwrap(), added);
+        assert_eq!(store.list_subscriptions().await.unwrap().len(), 1);
+
+        let failed = keep_only_if_checked(&store, &added, failure(0)).await;
+        assert_eq!(failed.unwrap_err(), failure(0).unwrap_err().error);
         assert!(store.list_subscriptions().await.unwrap().is_empty());
     }
 

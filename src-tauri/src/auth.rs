@@ -32,11 +32,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use dv_auth::{AuthError, CookieRecord, CookieStore};
-use dv_core::{Account, ErrorCode, UserError, cookie_domain, cookie_matches};
+use dv_core::{Account, ErrorCode, Settings, UserError, cookie_domain, cookie_matches};
 use tauri::webview::Cookie;
 use tauri::{
     AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
+use tokio::sync::{Mutex, MutexGuard};
 
 /// Fixed label of the login window (only one at a time).
 pub const LOGIN_LABEL: &str = "login";
@@ -62,7 +63,7 @@ pub struct Auth {
     store: CookieStore,
     /// `WebView2` profile of the login window.
     profile_dir: PathBuf,
-    session: tokio::sync::Mutex<Option<Session>>,
+    session: Mutex<Option<Session>>,
     next_window: AtomicU64,
 }
 
@@ -72,7 +73,7 @@ impl Auth {
             app,
             store: CookieStore::new(cookies_dir),
             profile_dir,
-            session: tokio::sync::Mutex::new(None),
+            session: Mutex::new(None),
             next_window: AtomicU64::new(1),
         }
     }
@@ -109,19 +110,18 @@ impl Auth {
     pub async fn proxy_changed(&self, proxy: Option<&str>) {
         let mut session = self.session.lock().await;
         let args = crate::capture::webview_args(proxy);
-        if session
+        if !session
             .as_ref()
-            .is_none_or(|s| args.as_ref() == Ok(&s.browser_args))
+            .is_some_and(|s| is_outdated(s, args.as_ref()))
         {
             return;
         }
-        let Some(window) = self.app.get_webview_window(LOGIN_LABEL) else {
-            return;
-        };
-        match window.close() {
-            Ok(()) => *session = None,
-            Err(err) => log::warn!("login window not closed: {err}"),
+        let window = self.app.get_webview_window(LOGIN_LABEL);
+        let closed = window.map(|window| window.close());
+        if let Some(Err(err)) = &closed {
+            log::warn!("login window not closed: {err}");
         }
+        end_if_gone(&mut session, closed.as_ref().map(Result::is_ok));
     }
 
     /// Saves the session site's cookies, closes the window and returns the account.
@@ -165,20 +165,51 @@ impl Auth {
     }
 }
 
+/// `true` if the window of `session` was created for another proxy than the one of `args`.
+fn is_outdated(session: &Session, args: Result<&Option<String>, &String>) -> bool {
+    args != Ok(&session.browser_args)
+}
+
+/// Forgets the session of a window that has been closed or that no longer exists. `closed` is the
+/// outcome of closing it, `None` if there was no window.
+fn end_if_gone(session: &mut Option<Session>, closed: Option<bool>) {
+    if closed != Some(false) {
+        *session = None;
+    }
+}
+
+/// Takes the session and reads the proxy in force. The settings stay locked until the session is
+/// taken: a change of the proxy then finds the session and closes its window. Same order of the
+/// locks as `set_settings`, which calls [`Auth::proxy_changed`] while holding the settings.
+async fn session_and_proxy<'a, T>(
+    session: &'a Mutex<T>,
+    settings: &Mutex<Settings>,
+) -> (MutexGuard<'a, T>, Option<String>) {
+    let settings = settings.lock().await;
+    let session = session.lock().await;
+    (session, settings.proxy.clone())
+}
+
 /// Opens the login window on `url` (or brings it to the front, navigating to `url`).
 ///
-/// The window uses the same `proxy` as yt-dlp; if the `WebView` cannot use it, it does not open:
+/// The window uses the same proxy as yt-dlp; if the `WebView` cannot use it, it does not open:
 /// the site would see the real address of a user who believes they are behind the proxy.
-pub async fn open(auth: &Arc<Auth>, url: &str, proxy: Option<&str>) -> Result<(), UserError> {
+pub async fn open(
+    auth: &Arc<Auth>,
+    url: &str,
+    settings: &Mutex<Settings>,
+) -> Result<(), UserError> {
     let (url, domain) = login_target(url)?;
-    let browser_args = crate::capture::webview_args(proxy).map_err(|reason| UserError {
-        code: ErrorCode::Unsupported,
-        message: "The login window cannot use the proxy in Settings: use an http:// or socks5:// \
+    let (mut session, proxy) = session_and_proxy(&auth.session, settings).await;
+    let browser_args =
+        crate::capture::webview_args(proxy.as_deref()).map_err(|reason| UserError {
+            code: ErrorCode::Unsupported,
+            message:
+                "The login window cannot use the proxy in Settings: use an http:// or socks5:// \
                   proxy, or remove it."
-            .to_owned(),
-        detail: Some(reason),
-    })?;
-    let mut session = auth.session.lock().await;
+                    .to_owned(),
+            detail: Some(reason),
+        })?;
     let title = login_title(&url);
     if let Some(window) = auth.app.get_webview_window(LOGIN_LABEL) {
         let closing = || UserError {
@@ -471,6 +502,47 @@ fn now_ms() -> i64 {
 #[allow(clippy::unwrap_used, reason = "test")]
 mod tests {
     use super::*;
+
+    /// `set_settings` closes the window of the old proxy by looking at the session: the proxy must
+    /// not change between the moment it is read and the moment the session is taken.
+    #[tokio::test]
+    async fn proxy_cannot_change_before_the_session_is_taken() {
+        let settings = Arc::new(Mutex::new(Settings {
+            proxy: Some("http://old.example:1".to_owned()),
+            ..Settings::default()
+        }));
+        let session = Arc::new(Mutex::new(()));
+        let busy = session.lock().await;
+        let opening = tokio::spawn({
+            let (session, settings) = (Arc::clone(&session), Arc::clone(&settings));
+            async move { session_and_proxy(&session, &settings).await.1 }
+        });
+        // One thread: after this the task waits for the session.
+        tokio::task::yield_now().await;
+        assert!(settings.try_lock().is_err(), "the proxy can change now");
+        drop(busy);
+        let proxy = opening.await.expect("task");
+        assert_eq!(proxy.as_deref(), Some("http://old.example:1"));
+        assert!(settings.try_lock().is_ok());
+    }
+
+    #[test]
+    fn proxy_change_ends_the_session_of_a_window_that_is_gone() {
+        let session = Session {
+            domain: "example.com".to_owned(),
+            window: 1,
+            browser_args: None,
+        };
+        let changed = Some("--proxy-server=http://new.example:1".to_owned());
+        assert!(!is_outdated(&session, Ok(&None)));
+        assert!(is_outdated(&session, Ok(&changed)));
+        assert!(is_outdated(&session, Err(&"unusable".to_owned())));
+        for (closed, kept) in [(Some(true), false), (None, false), (Some(false), true)] {
+            let mut current = Some(session.clone());
+            end_if_gone(&mut current, closed);
+            assert_eq!(current.is_some(), kept, "{closed:?}");
+        }
+    }
 
     #[test]
     fn login_window_never_loads_the_app_or_local_hosts() {

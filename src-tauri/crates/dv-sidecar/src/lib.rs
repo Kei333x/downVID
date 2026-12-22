@@ -7,7 +7,7 @@ pub mod resolve;
 pub mod update;
 pub mod version;
 
-pub use locate::{SearchDirs, Tool};
+pub use locate::{RUNTIME_DIR, SearchDirs, Tool};
 pub use resolve::{
     Channel, InstalledYtDlp, YtDlpChoice, YtDlpCopies, YtDlpPreference, resolve_ytdlp,
     tool_version, ytdlp_version,

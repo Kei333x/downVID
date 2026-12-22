@@ -801,12 +801,111 @@ async fn bulk_pause_and_resume_equal_the_single_statements() {
     }
 }
 
+/// `(running, waiting for a retry)` as an exit leaves them, plus one paused and one failed that
+/// are not in the list.
+async fn interrupted(store: &Store) -> (Interrupted, [DownloadId; 4]) {
+    let error = UserError {
+        code: ErrorCode::Network,
+        message: "m".to_owned(),
+        detail: None,
+    };
+    let mut ids = Vec::new();
+    for (status, error) in [
+        (DownloadStatus::Paused, None),
+        (DownloadStatus::Error, Some(&error)),
+        (DownloadStatus::Paused, None),
+        (DownloadStatus::Error, Some(&error)),
+    ] {
+        let id = add(store, "https://example.com/v", 0, 1).await.id;
+        store.increment_attempts(&id).await.expect("attempts");
+        store
+            .set_status(&id, status, error, 2)
+            .await
+            .expect("status");
+        ids.push(id);
+    }
+    let list = Interrupted {
+        running: vec![ids[0].clone()],
+        retries: vec![ids[1].clone()],
+    };
+    store.save_interrupted(&list).await.expect("save");
+    (list, ids.try_into().expect("four"))
+}
+
+async fn statuses(store: &Store, ids: &[DownloadId]) -> Vec<DownloadStatus> {
+    let mut found = Vec::new();
+    for id in ids {
+        found.push(get(store, id).await.status);
+    }
+    found
+}
+
 #[tokio::test]
-async fn take_setting_deletes_even_an_unreadable_value() {
+async fn interrupted_downloads_are_queued_again_once() {
+    use DownloadStatus as S;
     let store = store().await;
-    store.set_setting("k", &"text").await.expect("set");
-    assert!(store.take_setting::<Vec<u8>>("k").await.is_err());
-    assert_eq!(store.take_setting::<String>("k").await.expect("take"), None);
+    let (list, ids) = interrupted(&store).await;
+    assert_eq!(store.take_interrupted(true).await.expect("take"), list);
+    assert_eq!(
+        statuses(&store, &ids).await,
+        [S::Queued, S::Queued, S::Paused, S::Error]
+    );
+    let retried = get(&store, &ids[1]).await;
+    assert_eq!((retried.error, retried.finished_at), (None, None));
+    assert_eq!(retried.attempts, 1);
+    assert!(store.take_interrupted(true).await.expect("take").is_empty());
+
+    let (list, ids) = interrupted(&store).await;
+    // In the meantime the user has canceled one and retried the other.
+    store
+        .set_status(&ids[0], S::Canceled, None, 3)
+        .await
+        .expect("cancel");
+    store
+        .set_status(&ids[1], S::Done, None, 3)
+        .await
+        .expect("done");
+    assert_eq!(store.take_interrupted(true).await.expect("take"), list);
+    assert_eq!(statuses(&store, &ids[..2]).await, [S::Canceled, S::Done]);
+
+    let (list, ids) = interrupted(&store).await;
+    assert_eq!(store.take_interrupted(false).await.expect("take"), list);
+    assert_eq!(statuses(&store, &ids[..2]).await, [S::Paused, S::Error]);
+    assert!(store.take_interrupted(true).await.expect("take").is_empty());
+}
+
+#[tokio::test]
+async fn interrupted_downloads_survive_a_failed_start() {
+    use DownloadStatus as S;
+    let store = store().await;
+    let (list, ids) = interrupted(&store).await;
+    // Fails on the second of the two updates.
+    sqlx::query(
+        "CREATE TRIGGER broken BEFORE UPDATE ON downloads WHEN OLD.status = 'error' \
+         BEGIN SELECT RAISE(ABORT, 'broken'); END",
+    )
+    .execute(&store.pool)
+    .await
+    .expect("trigger");
+    assert!(store.take_interrupted(true).await.is_err());
+    assert_eq!(statuses(&store, &ids[..2]).await, [S::Paused, S::Error]);
+    sqlx::query("DROP TRIGGER broken")
+        .execute(&store.pool)
+        .await
+        .expect("drop");
+    assert_eq!(store.take_interrupted(true).await.expect("take"), list);
+    assert_eq!(statuses(&store, &ids[..2]).await, [S::Queued, S::Queued]);
+}
+
+#[tokio::test]
+async fn unreadable_list_of_interrupted_downloads_is_forgotten() {
+    let store = store().await;
+    store
+        .set_setting("queue.interrupted", &"text")
+        .await
+        .expect("set");
+    assert!(store.take_interrupted(true).await.is_err());
+    assert!(store.take_interrupted(true).await.expect("take").is_empty());
 }
 
 #[tokio::test]

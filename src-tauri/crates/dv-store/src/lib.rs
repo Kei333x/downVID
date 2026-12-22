@@ -17,11 +17,13 @@ use serde::de::DeserializeOwned;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteRow};
 use sqlx::{Row, SqlitePool};
 
+mod interrupted;
 mod subscriptions;
 #[cfg(test)]
 mod tests;
 
-pub use subscriptions::SubscriptionRecord;
+pub use interrupted::Interrupted;
+pub use subscriptions::{ItemsKnown, SubscriptionRecord};
 
 /// Persistence layer errors.
 #[derive(Debug, thiserror::Error)]
@@ -576,35 +578,6 @@ impl Store {
         .execute(&self.pool)
         .await?;
         Ok(result.rows_affected())
-    }
-
-    /// Puts the downloads among `ids` that are still paused back in the queue, like
-    /// [`Self::recover_after_restart`] does for those left running.
-    pub async fn requeue_paused(&self, ids: &[DownloadId]) -> Result<u64, StoreError> {
-        let result = sqlx::query(
-            "UPDATE downloads SET status = 'queued', speed_bps = NULL, eta_s = NULL \
-             WHERE status = 'paused' AND id IN (SELECT value FROM json_each(?))",
-        )
-        .bind(serde_json::to_string(ids)?)
-        .execute(&self.pool)
-        .await?;
-        Ok(result.rows_affected())
-    }
-
-    /// Reads a setting and deletes it (also when its value is unreadable).
-    pub async fn take_setting<T: DeserializeOwned>(
-        &self,
-        key: &str,
-    ) -> Result<Option<T>, StoreError> {
-        let row = sqlx::query("DELETE FROM settings WHERE key = ? RETURNING value")
-            .bind(key)
-            .fetch_optional(&self.pool)
-            .await?;
-        let Some(row) = row else {
-            return Ok(None);
-        };
-        let text: String = row.try_get("value")?;
-        Ok(Some(serde_json::from_str(&text)?))
     }
 
     pub async fn get_setting<T: DeserializeOwned>(

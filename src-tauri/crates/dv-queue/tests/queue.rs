@@ -1150,7 +1150,7 @@ async fn commands_on_the_whole_queue_keep_order_and_reset_attempts() {
 }
 
 /// An error announced as "will be retried" becomes final when `pause_all` cancels the retry: the
-/// app must be able to notify it.
+/// app must be able to notify it, with one notification for all.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn pause_all_reports_the_failures_that_will_not_be_retried() {
     let h = Harness::new(
@@ -1164,8 +1164,13 @@ async fn pause_all_reports_the_failures_that_will_not_be_retried() {
     let mut config = h.config();
     config.retry_delay = |_, _| Some(Duration::from_secs(600));
     let queue = h.start(config).await;
-    let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
-    h.sink.wait_status(&id, S::Error).await;
+    let mut expected = Vec::new();
+    for _ in 0..3 {
+        let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+        h.sink.wait_status(&id, S::Error).await;
+        expected.push((id, ErrorCode::Network));
+    }
+    expected.sort_unstable_by(|a, b| a.0.cmp(&b.0));
     assert!(h.sink.with(|log| log.given_up.is_empty()));
 
     queue.pause_all().await.unwrap();
@@ -1175,8 +1180,10 @@ async fn pause_all_reports_the_failures_that_will_not_be_retried() {
     queue.pause_all().await.unwrap();
     queue.shutdown().await;
     let given_up = h.sink.with(|log| log.given_up.clone());
-    assert_eq!(given_up, [(id.clone(), ErrorCode::Network)]);
-    assert_eq!(h.sink.statuses_of(&id), [S::Downloading, S::Error]);
+    assert_eq!(given_up, [expected.clone()]);
+    for (id, _) in &expected {
+        assert_eq!(h.sink.statuses_of(id), [S::Downloading, S::Error]);
+    }
 }
 
 /// `pause_all` cancels pending automatic retries: the row stays `Error` even after the

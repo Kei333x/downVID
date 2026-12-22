@@ -51,7 +51,8 @@ pub struct Log {
     pub added: Vec<DownloadId>,
     pub removed: Vec<DownloadId>,
     /// Errors that became final because their automatic retry was cancelled.
-    pub given_up: Vec<(DownloadId, ErrorCode)>,
+    /// One entry per call.
+    pub given_up: Vec<Vec<(DownloadId, ErrorCode)>>,
 }
 
 impl Log {
@@ -211,8 +212,8 @@ impl EventSink for Recorder {
         self.push(|log| log.statuses.push(event));
     }
 
-    fn given_up(&self, id: &DownloadId, error: &UserError) {
-        let entry = (id.clone(), error.code);
+    fn given_up(&self, failed: &[(DownloadId, UserError)]) {
+        let entry = failed.iter().map(|(id, e)| (id.clone(), e.code)).collect();
         self.push(|log| log.given_up.push(entry));
     }
 
@@ -278,6 +279,14 @@ impl Harness {
         }
         std::fs::write(self.fake.with_file_name("fake-ytdlp.env"), text)
             .expect("fake yt-dlp configuration");
+    }
+
+    /// A batch file in place of ffprobe, which ignores the file and does what `body` says.
+    /// Called again, it changes the answer.
+    pub fn fake_ffprobe(&self, body: &str) -> PathBuf {
+        let path = self.root.join("ffprobe.cmd");
+        std::fs::write(&path, format!("@echo off\r\n{body}\r\n")).expect("fake ffprobe");
+        path
     }
 
     pub fn config(&self) -> QueueConfig {
@@ -508,14 +517,14 @@ pub fn junction(link: &Path, target: &Path) {
     assert!(output.status.success(), "mklink: {output:?}");
 }
 
-/// One second of video without an audio track.
-pub fn make_silent_clip(ffmpeg: &Path, dest: &Path) {
-    let status = std::process::Command::new(ffmpeg)
-        .args(["-v", "error", "-f", "lavfi", "-i"])
-        .arg("testsrc=size=64x64:rate=10:duration=1")
-        .args(["-c:v", "mpeg4"])
-        .arg(dest)
-        .status()
-        .expect("ffmpeg");
-    assert!(status.success());
+/// Body of [`Harness::fake_ffprobe`] for a file with these streams.
+pub fn streams(kinds: &[&str], container: &str, duration: &str) -> String {
+    let streams: Vec<String> = kinds
+        .iter()
+        .map(|kind| format!(r#"{{"codec_type":"{kind}","codec_name":"x"}}"#))
+        .collect();
+    format!(
+        r#"echo {{"streams":[{}],"format":{{"format_name":"{container}","duration":"{duration}"}}}}"#,
+        streams.join(",")
+    )
 }

@@ -34,8 +34,6 @@
 //!   like a template field that evaluates to `..`); defaults to the video name.
 //! - `FAKE_YTDLP_KEEP_EXISTING`: with any value, if the final file already exists it is not
 //!   rewritten and `DVFILE` is still printed (like yt-dlp with "has already been downloaded").
-//! - `FAKE_YTDLP_CONTENT`: path of a file whose content becomes the final file (default: a short
-//!   text, which is not a media file).
 //! - `FAKE_YTDLP_LIST_COUNT`: number of items of the list the address turned out to be, printed
 //!   on the `DVLIST` line (default 0: not a list, or of unknown length).
 //! - `FAKE_YTDLP_STDERR`: lines (separated by `|`) printed on stderr at the start of the
@@ -467,12 +465,7 @@ fn download(config: &Config, target: &Target, steps: u64, slow: bool) -> u8 {
     let moved = if keep {
         Ok(())
     } else {
-        let content = config
-            .get("FAKE_YTDLP_CONTENT")
-            .map_or_else(|| Ok(b"fake video".to_vec()), fs::read);
-        content
-            .and_then(|content| fs::write(&staged, content))
-            .and_then(|()| fs::rename(&staged, &final_path))
+        fs::write(&staged, b"fake video").and_then(|()| fs::rename(&staged, &final_path))
     };
     if let Err(error) = moved {
         err(&format!("ERROR: Unable to write file: {error}"));

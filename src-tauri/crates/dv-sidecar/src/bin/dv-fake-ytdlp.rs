@@ -12,6 +12,7 @@
 
 use std::env;
 use std::io::Write;
+use std::path::Path;
 use std::thread;
 use std::time::Duration;
 
@@ -58,7 +59,7 @@ fn version() -> i32 {
 }
 
 /// Run marker: appends the executed `<folder>/<file>` to `<folder>/../fake-runs.log`
-/// (in the tests: the root containing `exe/` and `user/`). Only for copies with a version
+/// (in the tests: the root containing `exe/` and `user/`) and its `TEMP` to `fake-temp.log`. Only for copies with a version
 /// trailer, not for the compiled binary.
 fn record_run() {
     if trailer().is_none() {
@@ -71,17 +72,21 @@ fn record_run() {
     let (Some(dir_name), Some(root)) = (dir.file_name(), dir.parent()) else {
         return;
     };
+    let run = format!("{}/{}", dir_name.to_string_lossy(), name.to_string_lossy());
+    append(&root.join("fake-runs.log"), &run);
+    append(
+        &root.join("fake-temp.log"),
+        &env::temp_dir().to_string_lossy(),
+    );
+}
+
+fn append(path: &Path, line: &str) {
     if let Ok(mut log) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(root.join("fake-runs.log"))
+        .open(path)
     {
-        let _ = writeln!(
-            log,
-            "{}/{}",
-            dir_name.to_string_lossy(),
-            name.to_string_lossy()
-        );
+        let _ = writeln!(log, "{line}");
     }
 }
 

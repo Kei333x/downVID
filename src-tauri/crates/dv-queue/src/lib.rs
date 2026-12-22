@@ -52,7 +52,7 @@ use dv_core::{
 use dv_extractor::analyze::AnalyzeTools;
 pub use dv_extractor::capture::{CaptureNeed, CaptureReport};
 use dv_sidecar::process::KillHandle;
-use dv_store::{Store, StoreError};
+use dv_store::{Interrupted, Store, StoreError};
 use tokio::sync::{Mutex, MutexGuard, Notify, mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 
@@ -76,9 +76,10 @@ pub trait EventSink: Send + Sync + 'static {
         notice: Option<DownloadNotice>,
         will_retry: bool,
     );
-    /// The automatic retry announced by the last `status` of a failed download was cancelled by
-    /// [`Queue::pause_all`]: the error is now final. The state does not change.
-    fn given_up(&self, _id: &DownloadId, _error: &UserError) {}
+    /// The automatic retries announced by the last `status` of these failed downloads will not
+    /// happen, because of [`Queue::pause_all`] or because the app was closed in the meantime: the
+    /// errors are now final. The states do not change.
+    fn given_up(&self, _failed: &[(DownloadId, UserError)]) {}
     fn progress(&self, progress: &DownloadProgress);
 }
 
@@ -135,6 +136,8 @@ pub struct QueueConfig {
     pub shutdown_grace: Duration,
     /// Speed limit per download in KiB/s; `None` = no limit.
     pub rate_limit_kib: Option<u32>,
+    /// How often to delete what killed yt-dlp leave behind, if it is at least this old.
+    pub sweep_interval: Duration,
     /// Search for the video in the page for unsupported sites; `None` = yt-dlp only.
     pub page_search: Option<Arc<dyn PageSearch>>,
 }
@@ -192,6 +195,7 @@ impl QueueConfig {
             progress_interval: Duration::from_millis(250),
             store_progress_interval: Duration::from_secs(1),
             shutdown_grace: Duration::from_secs(3),
+            sweep_interval: Duration::from_secs(10 * 60),
             page_search: None,
         }
     }
@@ -233,7 +237,7 @@ enum SinkEvent {
     Added(Box<DownloadRow>),
     Removed(DownloadId),
     /// See [`EventSink::given_up`].
-    GivenUp(DownloadId, UserError),
+    GivenUp(Vec<(DownloadId, UserError)>),
     /// Id, new state, error, notice and whether an automatic retry has already been scheduled.
     Status(
         DownloadId,
@@ -318,9 +322,6 @@ struct Inner {
     scheduler: std::sync::Mutex<Option<JoinHandle<()>>>,
 }
 
-/// Setting with the ids of the downloads that the last `shutdown` paused on its own.
-const INTERRUPTED_KEY: &str = "queue.interrupted";
-
 /// Current time in Unix milliseconds.
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -345,14 +346,19 @@ impl Queue {
         if recovered > 0 {
             log::info!("{recovered} downloads interrupted at restart realigned");
         }
-        // Always taken: the list is about the last exit only.
-        match store.take_setting::<Vec<DownloadId>>(INTERRUPTED_KEY).await {
-            Ok(Some(ids)) if config.resume_on_start => {
-                let resumed = store.requeue_paused(&ids).await?;
-                log::info!("{resumed} downloads interrupted by the last exit resumed");
+        let interrupted = match store.take_interrupted(config.resume_on_start).await {
+            Ok(interrupted) => interrupted,
+            Err(err) => {
+                log::warn!("downloads interrupted by the last exit not resumed: {err}");
+                Interrupted::default()
             }
-            Ok(_) => {}
-            Err(err) => log::warn!("downloads interrupted by the last exit not read: {err}"),
+        };
+        if config.resume_on_start && !interrupted.is_empty() {
+            log::info!(
+                "downloads interrupted by the last exit resumed: {} running, {} to retry",
+                interrupted.running.len(),
+                interrupted.retries.len()
+            );
         }
         tokio::fs::create_dir_all(&config.temp_root).await?;
         // Listed before any process starts, deleted in the background: gigabytes of partial files
@@ -383,6 +389,10 @@ impl Queue {
         tokio::spawn(dispatch(receiver, sink));
         let scheduler = tokio::spawn(scheduler_loop(Arc::downgrade(&inner), wake));
         *inner.scheduler_handle() = Some(scheduler);
+        tokio::spawn(leftovers::sweep_periodically(Arc::downgrade(&inner)));
+        if !inner.config.resume_on_start {
+            inner.give_up(interrupted.retries).await;
+        }
         inner.wake.notify_one();
         Ok(Queue { inner })
     }
@@ -467,7 +477,7 @@ impl Queue {
     }
 
     /// Pauses queued and running downloads, and cancels pending automatic retries: downloads
-    /// in error stay `Error` (they resume with `retry`) and are reported with
+    /// in error stay `Error` (they resume with `retry`) and are reported, all together, with
     /// [`EventSink::given_up`].
     pub async fn pause_all(&self) -> Result<(), QueueError> {
         let mut control = self.inner.lock_open().await?;
@@ -478,21 +488,10 @@ impl Queue {
             timer.handle.abort();
             given_up.push(id);
         }
-        given_up.sort_unstable();
         for (id, job) in &control.active {
             job.request(id, Intent::Pause);
         }
-        for id in given_up {
-            match self.inner.store.get_download(&id).await {
-                Ok(Some(DownloadRow {
-                    status: DownloadStatus::Error,
-                    error: Some(error),
-                    ..
-                })) => self.inner.emit(SinkEvent::GivenUp(id, error)),
-                Ok(_) => {}
-                Err(err) => log::warn!("download {id}: cancelled retry not reported: {err}"),
-            }
-        }
+        self.inner.give_up(given_up).await;
         let active: Vec<DownloadId> = control.active.keys().cloned().collect();
         for id in self.inner.store.pause_queued(&active).await? {
             let paused = SinkEvent::Status(id, DownloadStatus::Paused, None, None, false);
@@ -574,18 +573,20 @@ impl Queue {
     }
 
     /// Clean shutdown: no new jobs, retries cancelled, active jobs paused within
-    /// `shutdown_grace`; tasks still alive are interrupted and paused from here.
+    /// `shutdown_grace`; tasks still alive are interrupted and paused from here. The next `start`
+    /// resumes both, or reports the cancelled retries.
     /// On return all events have been delivered. Subsequent commands return
     /// [`QueueError::ShutDown`].
     pub async fn shutdown(&self) {
         let inner = &self.inner;
         // (1) and (2): shutdown flag, timers cancelled, active jobs paused.
-        let mut interrupted: Vec<DownloadId> = Vec::new();
+        let mut interrupted = Interrupted::default();
         let waits: Vec<watch::Receiver<()>> = {
             let mut control = inner.control.lock().await;
             control.shutting_down = true;
-            for (_, timer) in control.timers.drain() {
+            for (id, timer) in control.timers.drain() {
                 timer.handle.abort();
+                interrupted.retries.push(id);
             }
             control
                 .active
@@ -593,7 +594,7 @@ impl Queue {
                 .map(|(id, job)| {
                     // Not those that the user has just paused or canceled.
                     if matches!(*job.intent.borrow(), None | Some(Intent::Stall)) {
-                        interrupted.push(id.clone());
+                        interrupted.running.push(id.clone());
                     }
                     job.request(id, Intent::Pause);
                     job.done.clone()
@@ -601,10 +602,10 @@ impl Queue {
                 .collect()
         };
         inner.wake.notify_one();
-        // For the next `start`, which resumes only the ones that end up paused. Before waiting:
+        // For the next `start`, which resumes only the ones still as this exit leaves them. Before waiting:
         // the system may not leave the app the time to finish.
         if !interrupted.is_empty()
-            && let Err(err) = inner.store.set_setting(INTERRUPTED_KEY, &interrupted).await
+            && let Err(err) = inner.store.save_interrupted(&interrupted).await
         {
             log::warn!("interrupted downloads not recorded: {err}");
         }
@@ -705,6 +706,26 @@ impl Inner {
     /// Queues an event for the [`EventSink`]. If the dispatcher is gone the event is lost.
     fn emit(&self, event: SinkEvent) {
         let _ = self.events.send(event);
+    }
+
+    /// Reports the downloads still in error among `ids`, whose automatic retry will not happen.
+    async fn give_up(&self, mut ids: Vec<DownloadId>) {
+        ids.sort_unstable();
+        let mut failed = Vec::with_capacity(ids.len());
+        for id in ids {
+            match self.store.get_download(&id).await {
+                Ok(Some(DownloadRow {
+                    status: DownloadStatus::Error,
+                    error: Some(error),
+                    ..
+                })) => failed.push((id, error)),
+                Ok(_) => {}
+                Err(err) => log::warn!("download {id}: cancelled retry not reported: {err}"),
+            }
+        }
+        if !failed.is_empty() {
+            self.emit(SinkEvent::GivenUp(failed));
+        }
     }
 
     fn temp_dir(&self, id: &DownloadId) -> PathBuf {
@@ -968,7 +989,7 @@ async fn dispatch(mut receiver: mpsc::UnboundedReceiver<SinkEvent>, sink: Arc<dy
             SinkEvent::Status(id, status, error, notice, will_retry) => {
                 sink.status(&id, status, error.as_ref(), notice, will_retry);
             }
-            SinkEvent::GivenUp(id, error) => sink.given_up(&id, &error),
+            SinkEvent::GivenUp(failed) => sink.given_up(&failed),
             SinkEvent::Progress(progress) => sink.progress(&progress),
             SinkEvent::Flush(done) => {
                 let _ = done.send(());
