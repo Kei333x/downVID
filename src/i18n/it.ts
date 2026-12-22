@@ -53,6 +53,7 @@ export const it = {
     emptyHint: "Incolla un link (Ctrl+V) per iniziare.",
     progressOf: "Avanzamento di {{title}}",
     subtitlesOf: "Sottotitoli: {{languages}}",
+    noSound: "Questo video non ha audio",
     settings: "Impostazioni",
     smartMode: "Smart Mode",
     importList: "Importa lista di URL…",

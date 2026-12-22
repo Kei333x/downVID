@@ -159,6 +159,9 @@ export function DownloadRow({
             ) : null}
           </div>
         )}
+        {row.status === "done" && row.notice === "noSound" ? (
+          <p className="truncate text-[13px] text-muted">{t("downloads.noSound")}</p>
+        ) : null}
       </div>
       <div
         ref={actionsRef}

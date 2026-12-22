@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use common::{Harness, from_queued};
-use dv_core::{DownloadStatus, ErrorCode, ProgressPhase};
+use dv_core::{
+    Container, DownloadId, DownloadStatus, ErrorCode, FormatRequest, NewDownload, ProgressPhase,
+};
 use dv_extractor::capture::Candidate;
 use dv_queue::{CaptureNeed, CaptureReport, PageSearch};
 
@@ -358,4 +360,177 @@ fn save_cookie(dir: &std::path::Path, domain: &str) {
         expires: None,
     };
     CookieStore::new(dir).save(domain, &[record], 1).unwrap();
+}
+
+/// What the analysis window queues: the page link, with the address of the video found in it.
+fn from_dialog(h: &Harness, video: &str, request: FormatRequest) -> NewDownload {
+    let mut new = h.new_download(true);
+    PAGE.clone_into(&mut new.url);
+    new.media_url = Some(video.to_owned());
+    new.extractor = Some("generic".to_owned());
+    new.request = request;
+    new
+}
+
+fn exact(video: Option<&str>, audio: Option<&str>) -> FormatRequest {
+    FormatRequest::Exact {
+        video_format_id: video.map(str::to_owned),
+        audio_format_id: audio.map(str::to_owned),
+        container: Container::Mp4,
+    }
+}
+
+fn max_download_progress(h: &Harness, id: &DownloadId) -> f64 {
+    h.sink.with(|log| {
+        log.progress
+            .iter()
+            .filter(|(_, p)| &p.id == id && p.phase == ProgressPhase::Download)
+            .map(|(_, p)| p.progress)
+            .fold(0.0_f64, f64::max)
+    })
+}
+
+/// Video and audio chosen apart in the dialog are two streams, even at a found address.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn found_video_with_separate_audio_counts_two_streams() {
+    let (h, search) = setup(
+        "page-two-streams",
+        Answer::Found,
+        &[
+            ("FAKE_YTDLP_SCENARIO", "slow"),
+            ("FAKE_YTDLP_STEPS", "10"),
+            ("FAKE_YTDLP_STEP_MS", "30"),
+        ],
+    )
+    .await;
+    let mut config = h.config();
+    config.page_search = Some(search.clone());
+    config.progress_interval = std::time::Duration::ZERO;
+    let queue = h.start(config).await;
+    let new = from_dialog(&h, VIDEO, exact(Some("137"), Some("140")));
+    let id = queue.enqueue(new).await.unwrap().id;
+    h.sink.wait_status(&id, S::Done).await;
+
+    // With one stream only, the first of the two would already fill the bar.
+    let first_half = h.sink.with(|log| {
+        log.progress
+            .iter()
+            .filter(|(_, p)| p.id == id && p.phase == ProgressPhase::Download)
+            .take(5)
+            .map(|(_, p)| p.progress)
+            .fold(0.0_f64, f64::max)
+    });
+    assert!(
+        first_half < 0.5,
+        "progress of the first stream {first_half}"
+    );
+    assert!(max_download_progress(&h, &id) > 0.5);
+    assert_eq!(urls(&h), [format!("download {VIDEO}")], "no new search");
+    assert_eq!(search.calls.load(Ordering::SeqCst), 0);
+    queue.shutdown().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn retry_of_a_dialog_download_searches_the_page_again() {
+    let (h, search) = setup(
+        "page-dialog-retry",
+        Answer::Found,
+        &[
+            ("FAKE_YTDLP_SCENARIO", "fail-network-then-ok"),
+            ("FAKE_YTDLP_FAILS", "1"),
+        ],
+    )
+    .await;
+    let mut config = h.config();
+    config.page_search = Some(search.clone());
+    let queue = h.start(config).await;
+    let new = from_dialog(
+        &h,
+        "https://cdn.example/expired.mp4",
+        exact(Some("0"), None),
+    );
+    let id = queue.enqueue(new).await.unwrap().id;
+    h.sink.wait_status(&id, S::Error).await;
+    queue.retry(&id).await.unwrap();
+    h.sink.wait_status(&id, S::Done).await;
+
+    assert_eq!(
+        urls(&h),
+        [
+            "download https://cdn.example/expired.mp4".to_owned(),
+            format!("analyze {PAGE}"),
+            format!("analyze {VIDEO}"),
+            format!("download {VIDEO}"),
+        ]
+    );
+    assert_eq!(h.row(&id).await.url, PAGE);
+    queue.shutdown().await;
+}
+
+/// The page also embeds a video from another site, which yt-dlp finds: if the video that was
+/// chosen cannot be found again, that one must not be downloaded in its place.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn retry_does_not_replace_the_found_video_with_an_embedded_one() {
+    let (h, search) = setup(
+        "page-retry-embed",
+        Answer::Nothing,
+        &[
+            ("FAKE_YTDLP_UNSUPPORTED", "nothing.example"),
+            ("FAKE_YTDLP_SCENARIO", "fail-network-then-ok"),
+            ("FAKE_YTDLP_FAILS", "1"),
+        ],
+    )
+    .await;
+    let mut config = h.config();
+    config.page_search = Some(search.clone());
+    let queue = h.start(config).await;
+    let new = from_dialog(&h, VIDEO, exact(Some("0"), None));
+    let id = queue.enqueue(new).await.unwrap().id;
+    h.sink.wait_status(&id, S::Error).await;
+    queue.retry(&id).await.unwrap();
+    h.sink.wait_count(&id, S::Error, 2).await;
+
+    assert_eq!(search.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(h.invocations(), 1, "only the first attempt downloaded");
+    let error = h.row(&id).await.error.expect("saved error");
+    assert!(error.message.contains("Analyze"), "{}", error.message);
+    queue.shutdown().await;
+}
+
+/// The dialog also searches the page when yt-dlp knows the site but fails to read it: the retry
+/// of such a download must search again too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn retry_searches_again_after_a_failed_extraction() {
+    for (name, answer, end) in [
+        ("page-unextractable-found", Answer::Found, S::Done),
+        ("page-unextractable-nothing", Answer::Nothing, S::Error),
+    ] {
+        let (h, search) = setup(
+            name,
+            answer,
+            &[
+                ("FAKE_YTDLP_UNSUPPORTED", "nothing.example"),
+                ("FAKE_YTDLP_UNEXTRACTABLE", "page.example"),
+                ("FAKE_YTDLP_SCENARIO", "fail-network-then-ok"),
+                ("FAKE_YTDLP_FAILS", "1"),
+            ],
+        )
+        .await;
+        let mut config = h.config();
+        config.page_search = Some(search.clone());
+        let queue = h.start(config).await;
+        let new = from_dialog(&h, VIDEO, exact(Some("0"), None));
+        let id = queue.enqueue(new).await.unwrap().id;
+        h.sink.wait_status(&id, S::Error).await;
+        queue.retry(&id).await.unwrap();
+        if end == S::Done {
+            h.sink.wait_status(&id, S::Done).await;
+        } else {
+            h.sink.wait_count(&id, S::Error, 2).await;
+            let error = h.row(&id).await.error.expect("saved error");
+            assert!(error.message.contains("Analyze"), "{}", error.message);
+        }
+        assert_eq!(search.calls.load(Ordering::SeqCst), 1, "{name}");
+        queue.shutdown().await;
+    }
 }

@@ -6,6 +6,7 @@ expression: info
   "id": "100000001",
   "extractor": "soundcloud",
   "webpageUrl": "https://soundcloud.com/samplechannel/sample-track",
+  "pageUrl": null,
   "title": "Sample Track",
   "uploader": "Sample Channel",
   "channelUrl": null,

@@ -23,6 +23,8 @@
 //! - `FAKE_YTDLP_ANALYZE_MS` (0): analysis delay.
 //! - `FAKE_YTDLP_UNSUPPORTED`: the analysis of a URL containing this text fails with the real
 //!   "Unsupported URL" error (unsupported site).
+//! - `FAKE_YTDLP_UNEXTRACTABLE`: the analysis of a URL containing this text fails as when yt-dlp
+//!   knows the site but cannot read its data ("Unable to extract").
 //! - `FAKE_YTDLP_SUBS` (0): with `1`, before the streams (in `ok`, `slow` and `hang`) it
 //!   downloads an `.en.vtt` subtitle and converts it (`DVPP SubtitlesConvertor`), in yt-dlp's
 //!   real order.
@@ -102,7 +104,13 @@ fn main() -> ExitCode {
     let unsupported = config
         .get("FAKE_YTDLP_UNSUPPORTED")
         .is_some_and(|needle| url.contains(&needle));
-    let code = if analyze && unsupported {
+    let unextractable = config
+        .get("FAKE_YTDLP_UNEXTRACTABLE")
+        .is_some_and(|needle| url.contains(&needle));
+    let code = if analyze && unextractable {
+        err("ERROR: [generic] ep1: Unable to extract video data");
+        1
+    } else if analyze && unsupported {
         fail(&config, "unsupported__unsupported_url.txt")
     } else if analyze {
         run_analyze(&config, &url)

@@ -210,6 +210,11 @@ export type DownloadFilter = "all" |
 /**  Download identifier: UUID v7 in text form, so it sorts by creation time. */
 export type DownloadId = string;
 
+/**  Defect of a completed file that does not make it a failure (column `downloads.notice`). */
+export type DownloadNotice = 
+/**  The video has no audio track. */
+"noSound";
+
 /**  A page of the Downloads list (concrete type: specta 2.0-rc generics generate invalid TS). `next_cursor` goes into the next request; `None` = end. */
 export type DownloadPage = DownloadPage_Serialize | DownloadPage_Deserialize;
 
@@ -313,6 +318,8 @@ export type DownloadRow_Deserialize = {
 	finishedAt?: number | null,
 	subtitles?: SubtitleRequest | null,
 	playlist?: PlaylistRef | null,
+	/**  Something to tell the user about a completed download. */
+	notice?: DownloadNotice | null,
 };
 
 /**  A download as the UI sees it (a row of the Downloads list). */
@@ -351,6 +358,8 @@ export type DownloadRow_Serialize = {
 	finishedAt: number | null,
 	subtitles: SubtitleRequest | null,
 	playlist: PlaylistRef | null,
+	/**  Something to tell the user about a completed download. */
+	notice: DownloadNotice | null,
 };
 
 /**  Status of a download (column `downloads.status`). */
@@ -374,6 +383,8 @@ export type DownloadStatusChanged_Deserialize = {
 	id: DownloadId,
 	status: DownloadStatus,
 	error?: UserError_Deserialize | null,
+	/**  Present only with `Done`, like [`DownloadRow::notice`]. */
+	notice?: DownloadNotice | null,
 };
 
 /**  `download://status`: on every status change. */
@@ -381,6 +392,8 @@ export type DownloadStatusChanged_Serialize = {
 	id: DownloadId,
 	status: DownloadStatus,
 	error: UserError_Serialize | null,
+	/**  Present only with `Done`, like [`DownloadRow::notice`]. */
+	notice: DownloadNotice | null,
 };
 
 /**  Dynamic range (yt-dlp `dynamic_range`). */
@@ -542,6 +555,11 @@ export type MediaInfo_Deserialize = {
 	/**  Name of the yt-dlp extractor (es. "youtube", "vimeo"). */
 	extractor: string,
 	webpageUrl: string,
+	/**
+	 *  Link the user gave, when the video was found in that page and [`Self::webpage_url`] is
+	 *  its address; `None` = the video is the link itself. Set by the caller of the page search.
+	 */
+	pageUrl?: string | null,
 	title: string,
 	uploader?: string | null,
 	channelUrl?: string | null,
@@ -562,6 +580,11 @@ export type MediaInfo_Serialize = {
 	/**  Name of the yt-dlp extractor (es. "youtube", "vimeo"). */
 	extractor: string,
 	webpageUrl: string,
+	/**
+	 *  Link the user gave, when the video was found in that page and [`Self::webpage_url`] is
+	 *  its address; `None` = the video is the link itself. Set by the caller of the page search.
+	 */
+	pageUrl: string | null,
 	title: string,
 	uploader: string | null,
 	channelUrl: string | null,
@@ -581,6 +604,11 @@ export type NewDownload = NewDownload_Serialize | NewDownload_Deserialize;
 /**  Data to add a download to the queue. */
 export type NewDownload_Deserialize = {
 	url: string,
+	/**
+	 *  Address of the video found in the page at [`Self::url`], downloaded instead of it;
+	 *  `None` = the link itself.
+	 */
+	mediaUrl?: string | null,
 	/**  Data known from the analysis; `None` if the download is added without analysis. */
 	extractor?: string | null,
 	mediaId?: string | null,
@@ -605,6 +633,11 @@ export type NewDownload_Deserialize = {
 /**  Data to add a download to the queue. */
 export type NewDownload_Serialize = {
 	url: string,
+	/**
+	 *  Address of the video found in the page at [`Self::url`], downloaded instead of it;
+	 *  `None` = the link itself.
+	 */
+	mediaUrl: string | null,
 	/**  Data known from the analysis; `None` if the download is added without analysis. */
 	extractor: string | null,
 	mediaId: string | null,

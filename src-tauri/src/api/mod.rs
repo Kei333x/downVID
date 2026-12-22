@@ -6,11 +6,13 @@ pub mod sidecars;
 pub mod subscriptions;
 
 use dv_core::{
-    Analysis, AppInfo, DownloadFilter, DownloadId, DownloadPage, DownloadRow, ErrorCode,
+    Analysis, AppInfo, DownloadFilter, DownloadId, DownloadPage, DownloadRow, ErrorCode, MediaInfo,
     NewDownload, UserError, same_site,
 };
 use dv_extractor::analyze::{AnalyzeTools, YT_DLP_MISSING, analyze};
-use dv_extractor::capture::{analyze_capture_need, apply_page, chosen_candidate};
+use dv_extractor::capture::{
+    Candidate, CaptureReport, analyze_capture_need, apply_page, chosen_candidate,
+};
 use dv_queue::QueueError;
 use dv_sidecar::{SearchDirs, Tool};
 use tauri::{AppHandle, State};
@@ -86,7 +88,7 @@ pub async fn analyze_url(
     match analyze(&candidate.url, &tools).await {
         Ok(mut found) => {
             if let dv_core::AnalyzeResult::Video(info) = &mut found.result {
-                apply_page(info, &report, candidate);
+                found_in_page(info, &report, candidate, &url);
             }
             Ok(found)
         }
@@ -98,6 +100,12 @@ pub async fn analyze_url(
             original
         }
     }
+}
+
+/// [`apply_page`], keeping the link of the page the video was found in.
+fn found_in_page(info: &mut MediaInfo, report: &CaptureReport, candidate: &Candidate, page: &str) {
+    apply_page(info, report, candidate);
+    info.page_url = Some(page.trim().to_owned());
 }
 
 /// Default download folder: `%USERPROFILE%\Videos\downVID`.
@@ -249,5 +257,46 @@ pub(crate) fn queue_error(err: &QueueError) -> UserError {
         code: ErrorCode::Unknown,
         message: message.to_owned(),
         detail: Some(err.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use dv_core::MediaInfo;
+    use dv_extractor::capture::{Candidate, CaptureReport};
+
+    use super::found_in_page;
+
+    #[test]
+    fn video_found_in_a_page_keeps_the_link_the_user_gave() {
+        let mut info = MediaInfo {
+            id: "ep".to_owned(),
+            extractor: "generic".to_owned(),
+            webpage_url: "https://cdn.example/ep.mp4".to_owned(),
+            page_url: None,
+            title: "ep".to_owned(),
+            uploader: None,
+            channel_url: None,
+            duration_s: None,
+            thumbnail: None,
+            upload_date: None,
+            is_live: false,
+            formats: Vec::new(),
+            subtitles: Vec::new(),
+            has_chapters: false,
+        };
+        let report = CaptureReport {
+            title: Some("Episode 1".to_owned()),
+            image: None,
+            items: Vec::new(),
+        };
+        let candidate = Candidate {
+            url: info.webpage_url.clone(),
+            duration: 1440.0,
+        };
+        found_in_page(&mut info, &report, &candidate, " https://page.example/ep ");
+        assert_eq!(info.page_url.as_deref(), Some("https://page.example/ep"));
+        assert_eq!(info.webpage_url, "https://cdn.example/ep.mp4");
+        assert_eq!(info.title, "Episode 1");
     }
 }

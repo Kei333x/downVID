@@ -72,6 +72,7 @@ impl EventSink for Sink {
         id: &DownloadId,
         status: DownloadStatus,
         error: Option<&UserError>,
+        _notice: Option<DownloadNotice>,
         _will_retry: bool,
     ) {
         self.statuses
@@ -120,6 +121,7 @@ async fn start(name: &str) -> (TempDirGuard, Queue, Arc<Sink>, Store) {
 
 fn download(url: &str) -> NewDownload {
     NewDownload {
+        media_url: None,
         url: url.to_owned(),
         extractor: None,
         media_id: None,

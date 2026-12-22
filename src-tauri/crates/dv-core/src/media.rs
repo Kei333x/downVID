@@ -20,6 +20,9 @@ pub struct MediaInfo {
     /// Name of the yt-dlp extractor (es. "youtube", "vimeo").
     pub extractor: String,
     pub webpage_url: String,
+    /// Link the user gave, when the video was found in that page and [`Self::webpage_url`] is
+    /// its address; `None` = the video is the link itself. Set by the caller of the page search.
+    pub page_url: Option<String>,
     pub title: String,
     pub uploader: Option<String>,
     pub channel_url: Option<String>,

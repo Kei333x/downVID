@@ -88,7 +88,10 @@ export function buildNewDownload(
   subtitles: SubtitleRequest | null = null,
 ): NewDownload_Deserialize {
   return {
-    url: media.webpageUrl,
+    // A video found in a page is queued as the page link, like a download added without the
+    // dialog: cookies and retries go by the link the user gave.
+    url: media.pageUrl ?? media.webpageUrl,
+    ...(media.pageUrl ? { mediaUrl: media.webpageUrl } : {}),
     extractor: media.extractor,
     mediaId: media.id,
     title: media.title,

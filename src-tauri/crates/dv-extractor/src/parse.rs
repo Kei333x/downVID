@@ -211,6 +211,7 @@ fn parse_video(raw: RawInfo) -> Result<MediaInfo, ParseError> {
     let mut subtitles = convert_subtitles(raw.subtitles, false);
     subtitles.extend(convert_subtitles(raw.automatic_captions, true));
     Ok(MediaInfo {
+        page_url: None,
         id,
         extractor: extractor_name(raw.extractor, raw.extractor_key),
         webpage_url: non_empty(raw.webpage_url)

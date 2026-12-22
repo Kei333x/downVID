@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use dv_auth::CookieStore;
-use dv_core::{DownloadId, DownloadProgress, DownloadRow, DownloadStatus, Settings, UserError};
+use dv_core::{
+    DownloadId, DownloadNotice, DownloadProgress, DownloadRow, DownloadStatus, Settings, UserError,
+};
 use dv_extractor::analyze::AnalyzeTools;
 use dv_queue::{DownloadOptions, EventSink, Queue, QueueConfig};
 use dv_sidecar::{SearchDirs, Tool};
@@ -48,6 +50,8 @@ pub struct DownloadStatusChanged {
     pub id: DownloadId,
     pub status: DownloadStatus,
     pub error: Option<UserError>,
+    /// Present only with `Done`, like [`DownloadRow::notice`].
+    pub notice: Option<DownloadNotice>,
 }
 
 /// `download://progress`: at most 4 per second per download (the queue enforces the limit).
@@ -162,12 +166,14 @@ impl EventSink for TauriSink {
         id: &DownloadId,
         status: DownloadStatus,
         error: Option<&UserError>,
+        notice: Option<DownloadNotice>,
         will_retry: bool,
     ) {
         let event = DownloadStatusChanged {
             id: id.clone(),
             status,
             error: error.cloned(),
+            notice,
         };
         self.emit(&event, "status");
         if should_notify(status, will_retry, self.flags.notifications()) {

@@ -55,6 +55,7 @@ export const en: Translations = {
     emptyHint: "Paste a link (Ctrl+V) to get started.",
     progressOf: "Progress of {{title}}",
     subtitlesOf: "Subtitles: {{languages}}",
+    noSound: "No sound in this video",
     settings: "Settings",
     smartMode: "Smart Mode",
     importList: "Import URL list…",

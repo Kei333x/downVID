@@ -50,10 +50,11 @@ export function useDownloadEvents() {
     track(events.downloadRemoved.listen((e) => batcher.removed(e.payload.id)));
     track(
       events.downloadStatus.listen((e) => {
-        const { id, status, error } = e.payload;
+        const { id, status, error, notice } = e.payload;
         batcher.patch(id, {
           status,
           error: error ?? null,
+          notice: notice ?? null,
           ...(status !== "downloading" ? { speedBps: null, etaS: null } : {}),
         });
       }),

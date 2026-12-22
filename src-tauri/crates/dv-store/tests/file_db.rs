@@ -11,6 +11,7 @@ async fn reopening_keeps_data_and_does_not_reapply_migrations() {
 
     let store = Store::open(&path).await.expect("first open");
     let new = NewDownload {
+        media_url: None,
         url: "https://example.com/v".to_owned(),
         extractor: None,
         media_id: None,

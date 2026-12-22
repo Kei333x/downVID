@@ -6,6 +6,7 @@ expression: info
   "id": "1812978515",
   "extractor": "Bandcamp",
   "webpageUrl": "https://youtube-dl.bandcamp.com/track/youtube-dl-test-song",
+  "pageUrl": null,
   "title": "youtube-dl \"'/\\ä↭ - youtube-dl \"'/\\ä↭ - youtube-dl test song \"'/\\ä↭",
   "uploader": "youtube-dl \"'/\\ä↭",
   "channelUrl": null,

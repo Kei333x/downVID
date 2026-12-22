@@ -46,7 +46,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use dv_core::settings::DEFAULT_FILENAME_TEMPLATE;
 use dv_core::state::{DownloadEvent, InvalidTransition, auto_retry_delay, transition};
 use dv_core::{
-    DownloadId, DownloadProgress, DownloadRow, DownloadStatus, ErrorCode, NewDownload, UserError,
+    DownloadId, DownloadNotice, DownloadProgress, DownloadRow, DownloadStatus, ErrorCode,
+    NewDownload, UserError,
 };
 use dv_extractor::analyze::AnalyzeTools;
 pub use dv_extractor::capture::{CaptureNeed, CaptureReport};
@@ -72,6 +73,7 @@ pub trait EventSink: Send + Sync + 'static {
         id: &DownloadId,
         status: DownloadStatus,
         error: Option<&UserError>,
+        notice: Option<DownloadNotice>,
         will_retry: bool,
     );
     /// The automatic retry announced by the last `status` of a failed download was cancelled by
@@ -232,8 +234,14 @@ enum SinkEvent {
     Removed(DownloadId),
     /// See [`EventSink::given_up`].
     GivenUp(DownloadId, UserError),
-    /// Id, new state, error and whether an automatic retry has already been scheduled.
-    Status(DownloadId, DownloadStatus, Option<UserError>, bool),
+    /// Id, new state, error, notice and whether an automatic retry has already been scheduled.
+    Status(
+        DownloadId,
+        DownloadStatus,
+        Option<UserError>,
+        Option<DownloadNotice>,
+        bool,
+    ),
     Progress(DownloadProgress),
     /// Signals that all previous events have been delivered.
     Flush(oneshot::Sender<()>),
@@ -487,7 +495,7 @@ impl Queue {
         }
         let active: Vec<DownloadId> = control.active.keys().cloned().collect();
         for id in self.inner.store.pause_queued(&active).await? {
-            let paused = SinkEvent::Status(id, DownloadStatus::Paused, None, false);
+            let paused = SinkEvent::Status(id, DownloadStatus::Paused, None, None, false);
             self.inner.emit(paused);
         }
         Ok(())
@@ -503,7 +511,7 @@ impl Queue {
         }
         for id in resumed {
             control.cancel_timer(&id);
-            let queued = SinkEvent::Status(id, DownloadStatus::Queued, None, false);
+            let queued = SinkEvent::Status(id, DownloadStatus::Queued, None, None, false);
             self.inner.emit(queued);
         }
         Ok(())
@@ -631,7 +639,7 @@ impl Queue {
                     leftover.push(task);
                 }
                 inner
-                    .write_final(&id, job.status, DownloadEvent::Pause, None, false)
+                    .write_final(&id, job.status, DownloadEvent::Pause, None, None, false)
                     .await;
             }
             leftover
@@ -734,7 +742,7 @@ impl Inner {
         ) {
             control.cancel_timer(id);
         }
-        self.emit(SinkEvent::Status(id.clone(), to, None, false));
+        self.emit(SinkEvent::Status(id.clone(), to, None, None, false));
         if to == DownloadStatus::Queued {
             self.wake.notify_one();
         }
@@ -809,7 +817,7 @@ impl Inner {
                 return;
             }
         }
-        self.emit(SinkEvent::Status(row.id.clone(), to, None, false));
+        self.emit(SinkEvent::Status(row.id.clone(), to, None, None, false));
 
         let id = row.id.clone();
         row.status = to;
@@ -837,6 +845,7 @@ impl Inner {
         from: DownloadStatus,
         event: DownloadEvent,
         error: Option<UserError>,
+        notice: Option<DownloadNotice>,
         will_retry: bool,
     ) -> Option<DownloadStatus> {
         let to = match transition(from, event) {
@@ -847,6 +856,13 @@ impl Inner {
             }
         };
         let error = error.filter(|_| to == DownloadStatus::Error);
+        let notice = notice.filter(|_| to == DownloadStatus::Done);
+        // Before the state: whoever reads the row as `Done` finds it.
+        if let Some(notice) = notice
+            && let Err(err) = self.store.set_notice(id, notice).await
+        {
+            log::warn!("download {id}: notice not saved: {err}");
+        }
         if let Err(err) = self
             .store
             .set_status(id, to, error.as_ref(), now_ms())
@@ -855,7 +871,7 @@ impl Inner {
             log::error!("download {id}: writing state {to:?} failed: {err}");
         }
         let will_retry = will_retry && to == DownloadStatus::Error;
-        self.emit(SinkEvent::Status(id.clone(), to, error, will_retry));
+        self.emit(SinkEvent::Status(id.clone(), to, error, notice, will_retry));
         Some(to)
     }
 
@@ -869,7 +885,8 @@ impl Inner {
     ) {
         if let Some(job) = control.active.remove(id) {
             log::error!("download {id}: job task ended without writing the state");
-            self.write_final(id, job.status, event, error, false).await;
+            self.write_final(id, job.status, event, error, None, false)
+                .await;
             self.wake.notify_one();
         }
     }
@@ -937,7 +954,7 @@ impl Inner {
             }
         }
         log::info!("download {id}: automatic retry (consecutive failures: {attempts})");
-        self.emit(SinkEvent::Status(id.clone(), to, None, false));
+        self.emit(SinkEvent::Status(id.clone(), to, None, None, false));
         self.wake.notify_one();
     }
 }
@@ -948,8 +965,8 @@ async fn dispatch(mut receiver: mpsc::UnboundedReceiver<SinkEvent>, sink: Arc<dy
         match event {
             SinkEvent::Added(row) => sink.added(&row),
             SinkEvent::Removed(id) => sink.removed(&id),
-            SinkEvent::Status(id, status, error, will_retry) => {
-                sink.status(&id, status, error.as_ref(), will_retry);
+            SinkEvent::Status(id, status, error, notice, will_retry) => {
+                sink.status(&id, status, error.as_ref(), notice, will_retry);
             }
             SinkEvent::GivenUp(id, error) => sink.given_up(&id, &error),
             SinkEvent::Progress(progress) => sink.progress(&progress),

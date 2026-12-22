@@ -8,9 +8,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use dv_core::{
-    CodecPreference, Container, DownloadFilter, DownloadId, DownloadProgress, DownloadRow,
-    DownloadStatus, FormatRequest, NewSubscription, Settings, SubscriptionChecked, SubscriptionId,
-    UserError,
+    CodecPreference, Container, DownloadFilter, DownloadId, DownloadNotice, DownloadProgress,
+    DownloadRow, DownloadStatus, FormatRequest, NewSubscription, Settings, SubscriptionChecked,
+    SubscriptionId, UserError,
 };
 use dv_extractor::analyze::AnalyzeTools;
 use dv_queue::{EventSink, Queue, QueueConfig};
@@ -22,7 +22,15 @@ struct NoSink;
 impl EventSink for NoSink {
     fn added(&self, _: &DownloadRow) {}
     fn removed(&self, _: &DownloadId) {}
-    fn status(&self, _: &DownloadId, _: DownloadStatus, _: Option<&UserError>, _: bool) {}
+    fn status(
+        &self,
+        _: &DownloadId,
+        _: DownloadStatus,
+        _: Option<&UserError>,
+        _: Option<DownloadNotice>,
+        _: bool,
+    ) {
+    }
     fn progress(&self, _: &DownloadProgress) {}
 }
 

@@ -264,6 +264,7 @@ fn build_downloads(
     chosen
         .iter()
         .map(|item| NewDownload {
+            media_url: None,
             url: item.url.clone(),
             extractor: None,
             media_id: Some(item.id.clone()),

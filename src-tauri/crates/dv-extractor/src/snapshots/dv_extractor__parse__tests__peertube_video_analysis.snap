@@ -6,6 +6,7 @@ expression: info
   "id": "9c9de5e8-0a1e-484a-b099-e80766180a6d",
   "extractor": "PeerTube",
   "webpageUrl": "https://framatube.org/videos/watch/9c9de5e8-0a1e-484a-b099-e80766180a6d",
+  "pageUrl": null,
   "title": "What is PeerTube?",
   "uploader": "Framasoft",
   "channelUrl": "https://framatube.org/video-channels/joinpeertube",

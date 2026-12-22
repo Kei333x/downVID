@@ -12,15 +12,15 @@ use std::time::{Duration, SystemTime};
 
 use dv_core::state::DownloadEvent;
 use dv_core::{
-    Analysis, AnalyzeResult, DownloadId, DownloadProgress, DownloadRow, DownloadStatus, ErrorCode,
-    PlaylistInfo, ProgressPhase, UserError, same_site,
+    Analysis, AnalyzeResult, DownloadId, DownloadNotice, DownloadProgress, DownloadRow,
+    DownloadStatus, ErrorCode, FormatRequest, PlaylistInfo, ProgressPhase, UserError, same_site,
 };
 use dv_extractor::analyze::{
     AnalyzeTools, JOB_COPY_NAME, YT_DLP_MISSING, analyze, cookies_source, marked_item,
     write_cookies_copy, yt_dlp_command,
 };
 use dv_extractor::capture::{
-    CaptureNeed, apply_page, best_candidate, capture_need, needs_user, prefer_capture,
+    CaptureNeed, analyze_capture_need, apply_page, capture_need, chosen_candidate, needs_user,
 };
 use dv_extractor::download::{DownloadArgsError, DownloadSpec, download_args, expected_streams};
 use dv_extractor::errors::{classify_stderr, user_message};
@@ -45,7 +45,7 @@ const PLAYLIST_MESSAGE: &str = "Playlists are added from the analysis window";
 #[derive(Debug)]
 enum JobEnd {
     /// yt-dlp exited on its own successfully.
-    Complete,
+    Complete(Option<DownloadNotice>),
     /// Natural failure (yt-dlp, analysis, preparation).
     Failed(UserError),
     /// Work interrupted by us (process terminated, analysis abandoned, process never started):
@@ -235,8 +235,10 @@ async fn execute(
             Ok(process) => process,
             Err(end) => return end,
         };
-        // The video found in the page is a single file: one stream, not video + audio.
-        let streams = if source_url == row.url {
+        // A preset at an address found in the page gets a single file. Formats chosen from the
+        // analysis of that address are as many streams as they say.
+        let streams = if source_url == row.url || matches!(row.request, FormatRequest::Exact { .. })
+        {
             expected_streams(&row.request)
         } else {
             1
@@ -272,7 +274,8 @@ async fn run_analysis(
             // The analysis future is dropped: dropping the process terminates the tree.
             return Err(JobEnd::Interrupted);
         }
-        result = analyze_with_page(inner, page, &tools) => result,
+        // An extractor without a title: a video found in the page, forgotten by a retry.
+        result = analyze_with_page(inner, page, &tools, row.extractor.is_some()) => result,
     };
     let (result, media_url) = result;
     let info = match result {
@@ -361,16 +364,27 @@ async fn save_item_info(
 /// Message when neither yt-dlp nor the automatic search finds the video.
 pub(crate) const PAGE_SEARCH_FAILED: &str = "Site not supported and the video could not be found in the page automatically: use \"Analyze\", which lets you start the video in a window.";
 
+/// Message when a retry does not find again the video that was in the page.
+const PAGE_REFIND_FAILED: &str = "The video could not be found in the page again: use \"Analyze\", which lets you start the video in a window.";
+
 /// Analysis of a job: yt-dlp and, if the site is not supported or yt-dlp finds only a video
 /// embedded from another site, an automatic search in the page (never visible windows).
 /// Also returns the address of the found video, to download instead of the link.
+///
+/// With `again` the video was already found in this page: the search also covers what "Analyze"
+/// covers, and if it finds nothing the job fails rather than taking something else.
 async fn analyze_with_page(
     inner: &Inner,
     url: &str,
     tools: &AnalyzeTools,
+    again: bool,
 ) -> (Result<Analysis, UserError>, Option<String>) {
     let original = analyze(url, tools).await;
-    let need = capture_need(url, &original);
+    let need = if again {
+        analyze_capture_need(url, &original)
+    } else {
+        capture_need(url, &original)
+    };
     let Some(search) = inner
         .config
         .page_search
@@ -385,12 +399,11 @@ async fn analyze_with_page(
     // With nobody watching, for an unsupported link only the main video counts: a short side
     // clip (ad, background) does not become "the episode".
     let report = report.filter(|r| !needs_user(need, Some(r)));
-    let Some((report, candidate)) = report.as_ref().and_then(|report| {
-        best_candidate(report)
-            .filter(|c| prefer_capture(&original, c))
-            .map(|c| (report, c))
-    }) else {
-        return (not_found(original), None);
+    let Some((report, candidate)) = report
+        .as_ref()
+        .and_then(|report| chosen_candidate(need, &original, report).map(|c| (report, c)))
+    else {
+        return (not_found(original, again), None);
     };
     let mut tools = tools.clone();
     if !may_use_cookies(url, &candidate.url) {
@@ -410,21 +423,32 @@ async fn analyze_with_page(
         }
         Ok(_) => {
             log::warn!("video search: the found address is a playlist, ignored");
-            (not_found(original), None)
+            (not_found(original, again), None)
         }
         Err(err) => {
             log::warn!(
                 "video search: analysis of the found address failed: {}",
                 err.message
             );
-            (not_found(original), None)
+            (not_found(original, again), None)
         }
     }
 }
 
 /// An unsupported link for which the search found nothing: the message explains how to do it
 /// by hand.
-fn not_found(original: Result<Analysis, UserError>) -> Result<Analysis, UserError> {
+fn not_found(original: Result<Analysis, UserError>, again: bool) -> Result<Analysis, UserError> {
+    if again {
+        let (code, detail) = match original {
+            Ok(_) => (ErrorCode::Unsupported, None),
+            Err(err) => (err.code, err.detail),
+        };
+        return Err(UserError {
+            code,
+            message: PAGE_REFIND_FAILED.to_owned(),
+            detail,
+        });
+    }
     original.map_err(|err| {
         if err.code == ErrorCode::Unsupported {
             UserError {
@@ -475,7 +499,7 @@ async fn start_download(
                 log::error!("download {id}: writing state {to:?} failed: {err}");
             }
             job.status = to;
-            inner.emit(SinkEvent::Status(id.clone(), to, None, false));
+            inner.emit(SinkEvent::Status(id.clone(), to, None, None, false));
         }
     }
 
@@ -524,7 +548,7 @@ async fn start_postprocess(inner: &Inner, id: &DownloadId) {
         log::error!("download {id}: writing state {to:?} failed: {err}");
     }
     job.status = to;
-    inner.emit(SinkEvent::Status(id.clone(), to, None, false));
+    inner.emit(SinkEvent::Status(id.clone(), to, None, None, false));
 }
 
 /// Records an internal intent (stall) as a command would.
@@ -654,20 +678,20 @@ async fn read_download(
         // This holds as long as `download_args` does not add postprocessors of the
         // `after_video` stage (e.g. `--exec after_video`, `--split-chapters`), which run after
         // `after_move`.
-        Ok(exit) if exit.killed && final_path.is_some() => JobEnd::Complete,
+        Ok(exit) if exit.killed && final_path.is_some() => JobEnd::Complete(None),
         // Terminated by us before it exited on its own: the intent applies.
         Ok(exit) if exit.killed => JobEnd::Interrupted,
         // Exited on its own: natural outcome, even if an intent arrived in the meantime.
-        Ok(exit) if exit.success() => JobEnd::Complete,
+        Ok(exit) if exit.success() => JobEnd::Complete(None),
         Ok(exit) => JobEnd::Failed(failure(&stderr_tail, exit.code)),
         Err(err) => JobEnd::Failed(process_error(&err)),
     };
     let end = match (end, &final_path) {
-        (JobEnd::Complete, Some(path)) => verify_output(inner, row, path, started).await,
+        (JobEnd::Complete(_), Some(path)) => verify_output(inner, row, path, started).await,
         (end, _) => end,
     };
     let end = match end {
-        JobEnd::Complete if videos > 1 => JobEnd::Failed(truncated_list(videos)),
+        JobEnd::Complete(_) if videos > 1 => JobEnd::Failed(truncated_list(videos)),
         end => end,
     };
     let end = match escaped_path {
@@ -675,7 +699,7 @@ async fn read_download(
         None => end,
     };
     reporter
-        .finish(inner, matches!(end, JobEnd::Complete))
+        .finish(inner, matches!(end, JobEnd::Complete(_)))
         .await;
     end
 }
@@ -807,7 +831,7 @@ async fn verify_output(
 ) -> JobEnd {
     let id = &row.id;
     let Some(ffprobe) = &inner.config.ffprobe else {
-        return JobEnd::Complete;
+        return JobEnd::Complete(None);
     };
     let failed = |detail: String| {
         JobEnd::Failed(UserError {
@@ -851,7 +875,8 @@ async fn verify_output(
         .map(dv_media::Problem::message)
         .collect();
     if blocking.is_empty() {
-        JobEnd::Complete
+        let silent = problems.contains(&dv_media::Problem::NoSound);
+        JobEnd::Complete(silent.then_some(DownloadNotice::NoSound))
     } else {
         discard_rejected(inner, id, path, started).await;
         failed(blocking.join("; "))
@@ -885,6 +910,10 @@ async fn finish(inner: &Arc<Inner>, id: &DownloadId, end: JobEnd) {
         return;
     };
     let intent = *job.intent.borrow();
+    let notice = match end {
+        JobEnd::Complete(notice) => notice,
+        _ => None,
+    };
     let outcome = decide(end, intent, || stall_error(inner));
     let mut current = job.status;
     // Automatic retry decided **before** emitting the `Error`, so the event says whether one
@@ -913,7 +942,7 @@ async fn finish(inner: &Arc<Inner>, id: &DownloadId, end: JobEnd) {
         }
         let will_retry = event == DownloadEvent::Fail && retry.is_some();
         match inner
-            .write_final(id, current, event, error, will_retry)
+            .write_final(id, current, event, error, notice, will_retry)
             .await
         {
             Some(reached) => current = reached,
@@ -956,7 +985,7 @@ fn decide(end: JobEnd, intent: Option<Intent>, stall: impl FnOnce() -> UserError
         auto_retry,
     };
     match end {
-        JobEnd::Complete => one(DownloadEvent::Complete, None, false),
+        JobEnd::Complete(_) => one(DownloadEvent::Complete, None, false),
         JobEnd::Failed(error) => match intent {
             Some(Intent::Cancel) => one(DownloadEvent::Cancel, None, false),
             Some(Intent::Pause) => one(DownloadEvent::Fail, Some(error), false),
@@ -1149,7 +1178,7 @@ mod tests {
     #[test]
     fn natural_success_discards_any_intent() {
         for intent in INTENTS {
-            let outcome = decide(JobEnd::Complete, intent, stall);
+            let outcome = decide(JobEnd::Complete(None), intent, stall);
             assert_eq!(events(&outcome), [DownloadEvent::Complete], "{intent:?}");
             assert!(!outcome.auto_retry);
         }
@@ -1277,7 +1306,7 @@ mod tests {
                     }
                 }
                 if from != DownloadStatus::Analyzing {
-                    let outcome = decide(JobEnd::Complete, intent, stall);
+                    let outcome = decide(JobEnd::Complete(None), intent, stall);
                     assert!(dv_core::state::transition(from, outcome.events[0].0).is_ok());
                 }
             }

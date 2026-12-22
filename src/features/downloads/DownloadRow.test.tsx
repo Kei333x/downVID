@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DownloadStatus } from "@/bindings";
+import { i18n } from "@/i18n";
 import { DownloadRow } from "./DownloadRow";
 import { makeRow } from "./fixtures";
 
@@ -221,5 +222,30 @@ describe("DownloadRow: double click on the actions", () => {
     );
     fireEvent.doubleClick(screen.getByRole("button", { name: "Show in folder: One" }));
     expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it("says that a completed video has no sound, in the language of the interface", async () => {
+    const row = makeRow({ status: "done", notice: "noSound" });
+    const view = () => (
+      <DownloadRow row={row} selected={false} onSelect={vi.fn()} onAction={vi.fn()} />
+    );
+    const { rerender } = render(view());
+    expect(screen.getByText("No sound in this video").className).toContain("text-muted");
+    await act(() => i18n.changeLanguage("it"));
+    rerender(view());
+    expect(screen.getByText("Questo video non ha audio")).toBeTruthy();
+    await act(() => i18n.changeLanguage("en"));
+  });
+
+  it("shows no notice without one", () => {
+    render(
+      <DownloadRow
+        row={makeRow({ status: "done" })}
+        selected={false}
+        onSelect={vi.fn()}
+        onAction={vi.fn()}
+      />,
+    );
+    expect(screen.queryByText("No sound in this video")).toBeNull();
   });
 });

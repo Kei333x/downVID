@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use common::{Harness, from_queued};
-use dv_core::{DownloadStatus, ErrorCode, ProgressPhase};
+use dv_core::{DownloadNotice, DownloadStatus, ErrorCode, ProgressPhase};
 
 use DownloadStatus as S;
 
@@ -587,5 +587,42 @@ async fn untitled_video_of_a_page_takes_its_data_from_the_list() {
         assert_eq!(error.code, ErrorCode::Unsupported);
     }
     h.sink.assert_valid_sequences(&from_queued());
+    queue.shutdown().await;
+}
+
+/// A completed video without an audio track says so on its row and in the `Done` event.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn completed_video_without_sound_carries_a_notice() {
+    let Some((ffmpeg, ffprobe)) = ffmpeg_tools() else {
+        return;
+    };
+    let h = Harness::new("notice", &[]).await;
+    let clip = h.root.join("clip.mp4");
+    common::make_silent_clip(&ffmpeg, &clip);
+    h.set_fake(&[("FAKE_YTDLP_CONTENT", &clip.display().to_string())]);
+    let mut config = h.config();
+    config.ffprobe = Some(ffprobe);
+    let queue = h.start(config).await;
+    let id = queue.enqueue(h.new_download(true)).await.unwrap().id;
+    h.sink.wait_status(&id, S::Done).await;
+
+    assert_eq!(h.row(&id).await.notice, Some(DownloadNotice::NoSound));
+    let notices: Vec<_> = h.sink.with(|log| {
+        log.statuses
+            .iter()
+            .filter(|e| e.id == id)
+            .map(|e| (e.status, e.notice))
+            .collect()
+    });
+    assert_eq!(
+        notices.last(),
+        Some(&(S::Done, Some(DownloadNotice::NoSound)))
+    );
+    assert!(
+        notices[..notices.len() - 1]
+            .iter()
+            .all(|(_, notice)| notice.is_none()),
+        "{notices:?}"
+    );
     queue.shutdown().await;
 }

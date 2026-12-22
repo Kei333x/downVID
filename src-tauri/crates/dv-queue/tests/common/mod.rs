@@ -15,8 +15,8 @@ use std::time::Duration;
 
 use dv_core::state::{DownloadEvent, transition};
 use dv_core::{
-    Container, DownloadId, DownloadProgress, DownloadRow, DownloadStatus, ErrorCode, FormatRequest,
-    NewDownload, UserError,
+    Container, DownloadId, DownloadNotice, DownloadProgress, DownloadRow, DownloadStatus,
+    ErrorCode, FormatRequest, NewDownload, UserError,
 };
 use dv_extractor::analyze::AnalyzeTools;
 use dv_queue::{EventSink, Queue, QueueConfig};
@@ -39,6 +39,7 @@ pub struct StatusEvent {
     pub id: DownloadId,
     pub status: DownloadStatus,
     pub error: Option<UserError>,
+    pub notice: Option<DownloadNotice>,
     /// An already scheduled automatic retry follows.
     pub will_retry: bool,
 }
@@ -196,6 +197,7 @@ impl EventSink for Recorder {
         id: &DownloadId,
         status: DownloadStatus,
         error: Option<&UserError>,
+        notice: Option<DownloadNotice>,
         will_retry: bool,
     ) {
         let event = StatusEvent {
@@ -203,6 +205,7 @@ impl EventSink for Recorder {
             id: id.clone(),
             status,
             error: error.cloned(),
+            notice,
             will_retry,
         };
         self.push(|log| log.statuses.push(event));
@@ -304,6 +307,7 @@ impl Harness {
     /// New download, already analyzed (`title` present) or to be analyzed.
     pub fn new_download(&self, analyzed: bool) -> NewDownload {
         NewDownload {
+            media_url: None,
             url: URL.to_owned(),
             extractor: analyzed.then(|| "youtube".to_owned()),
             media_id: analyzed.then(|| "fake0001".to_owned()),

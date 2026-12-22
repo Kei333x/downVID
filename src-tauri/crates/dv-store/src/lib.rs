@@ -9,8 +9,8 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use dv_core::{
-    DownloadFilter, DownloadId, DownloadPage, DownloadProgress, DownloadRow, DownloadStatus,
-    ErrorCode, FormatRequest, NewDownload, PlaylistRef, SubtitleRequest, UserError,
+    DownloadFilter, DownloadId, DownloadNotice, DownloadPage, DownloadProgress, DownloadRow,
+    DownloadStatus, ErrorCode, FormatRequest, NewDownload, PlaylistRef, SubtitleRequest, UserError,
 };
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -74,7 +74,7 @@ const SELECT_COLUMNS: &str = "id, url, extractor, media_id, title, uploader, dur
     thumbnail_url, request, quality_label, output_dir, output_path, status, progress, \
     bytes_total, bytes_done, speed_bps, eta_s, error_code, error_message, error_detail, \
     attempts, priority, created_at, started_at, finished_at, subtitles, playlist_title, \
-    playlist_index, playlist_count";
+    playlist_index, playlist_count, notice";
 
 impl Store {
     /// Opens the database (creating the file if missing) and applies the migrations.
@@ -153,7 +153,7 @@ impl Store {
     /// back in the same order as `news`.
     ///
     /// # Errors
-    /// `Invalid` if an item has an empty URL or a playlist index of 0 (indexes start at 1).
+    /// `Invalid` if an item has an empty URL or media URL, or a playlist index of 0 (indexes start at 1).
     pub async fn insert_downloads(
         &self,
         news: &[NewDownload],
@@ -162,6 +162,9 @@ impl Store {
         for new in news {
             if new.url.trim().is_empty() {
                 return Err(StoreError::Invalid("empty URL".to_owned()));
+            }
+            if new.media_url.as_ref().is_some_and(|u| u.trim().is_empty()) {
+                return Err(StoreError::Invalid("empty media URL".to_owned()));
             }
             if new.playlist.as_ref().is_some_and(|p| p.index == 0) {
                 return Err(StoreError::Invalid(
@@ -183,8 +186,8 @@ impl Store {
                 "INSERT INTO downloads (id, url, extractor, media_id, title, uploader, \
                  duration_s, thumbnail_url, request, quality_label, output_dir, status, \
                  priority, created_at, subtitles, playlist_title, playlist_index, \
-                 playlist_count) \
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)",
+                 playlist_count, media_url) \
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&id.0)
             .bind(&new.url)
@@ -203,6 +206,7 @@ impl Store {
             .bind(new.playlist.as_ref().map(|p| p.title.as_str()))
             .bind(new.playlist.as_ref().map(|p| i64::from(p.index)))
             .bind(new.playlist.as_ref().map(|p| i64::from(p.count)))
+            .bind(&new.media_url)
             .execute(&mut *tx)
             .await?;
             ids.push(id);
@@ -383,6 +387,7 @@ impl Store {
                                   ELSE finished_at END, \
                error_code = ?3, error_message = ?4, error_detail = ?5, \
                progress = CASE WHEN ?1 = 'done' THEN 1.0 ELSE progress END, \
+               notice = CASE WHEN ?1 = 'queued' THEN NULL ELSE notice END, \
                speed_bps = CASE WHEN ?1 = 'queued' THEN NULL ELSE speed_bps END, \
                eta_s = CASE WHEN ?1 = 'queued' THEN NULL ELSE eta_s END \
              WHERE id = ?6",
@@ -395,6 +400,20 @@ impl Store {
         .bind(&id.0)
         .execute(&self.pool)
         .await?;
+        ensure_found(result.rows_affected(), id)
+    }
+
+    /// Records what the user should know about a completed download.
+    pub async fn set_notice(
+        &self,
+        id: &DownloadId,
+        notice: DownloadNotice,
+    ) -> Result<(), StoreError> {
+        let result = sqlx::query("UPDATE downloads SET notice = ? WHERE id = ?")
+            .bind(notice.as_str())
+            .bind(&id.0)
+            .execute(&self.pool)
+            .await?;
         ensure_found(result.rows_affected(), id)
     }
 
@@ -719,6 +738,10 @@ fn row_to_download(row: &SqliteRow) -> Result<DownloadRow, StoreError> {
         finished_at: row.try_get("finished_at")?,
         subtitles: subtitles_from_row(row)?,
         playlist: playlist_from_row(row)?,
+        // A value written by a newer version is not worth losing the row for.
+        notice: row
+            .try_get::<Option<String>, _>("notice")?
+            .and_then(|text| DownloadNotice::parse(&text)),
     })
 }
 

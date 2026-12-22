@@ -121,6 +121,10 @@ pub struct DownloadProgress {
 #[serde(rename_all = "camelCase")]
 pub struct NewDownload {
     pub url: String,
+    /// Address of the video found in the page at [`Self::url`], downloaded instead of it;
+    /// `None` = the link itself.
+    #[serde(default)]
+    pub media_url: Option<String>,
     /// Data known from the analysis; `None` if the download is added without analysis.
     pub extractor: Option<String>,
     pub media_id: Option<String>,
@@ -182,6 +186,32 @@ pub struct DownloadRow {
     pub finished_at: Option<i64>,
     pub subtitles: Option<SubtitleRequest>,
     pub playlist: Option<PlaylistRef>,
+    /// Something to tell the user about a completed download.
+    pub notice: Option<DownloadNotice>,
+}
+
+/// Defect of a completed file that does not make it a failure (column `downloads.notice`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum DownloadNotice {
+    /// The video has no audio track.
+    NoSound,
+}
+
+impl DownloadNotice {
+    /// Value stored in the database.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NoSound => "noSound",
+        }
+    }
+
+    /// Inverse of [`Self::as_str`].
+    pub fn parse(value: &str) -> Option<Self> {
+        [Self::NoSound]
+            .into_iter()
+            .find(|notice| notice.as_str() == value)
+    }
 }
 
 /// How to save subtitles.

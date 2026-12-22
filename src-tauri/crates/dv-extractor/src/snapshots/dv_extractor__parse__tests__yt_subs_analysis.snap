@@ -6,6 +6,7 @@ expression: info
   "id": "eRsGyueVLvQ",
   "extractor": "youtube",
   "webpageUrl": "https://www.youtube.com/watch?v=eRsGyueVLvQ",
+  "pageUrl": null,
   "title": "Sintel - Open Movie by Blender Foundation",
   "uploader": "Blender",
   "channelUrl": "https://www.youtube.com/channel/UCSMOQeBJ2RAnuFungnQOxLg",

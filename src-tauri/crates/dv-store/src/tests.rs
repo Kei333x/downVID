@@ -8,6 +8,7 @@ use super::*;
 
 fn new_download(url: &str) -> NewDownload {
     NewDownload {
+        media_url: None,
         url: url.to_owned(),
         extractor: Some("youtube".to_owned()),
         media_id: Some("abc".to_owned()),
@@ -961,4 +962,58 @@ async fn migration_0002_upgrades_a_database_with_only_0001() {
     assert_eq!(old.playlist, None);
     let fresh = store.insert_download(&playlist_item(1), 2).await.unwrap();
     assert!(fresh.playlist.is_some() && fresh.subtitles.is_some());
+}
+
+#[tokio::test]
+async fn found_video_address_is_stored_with_a_new_download() {
+    let store = store().await;
+    let mut new = new_download("https://page.example/ep1");
+    new.media_url = Some("https://cdn.example/ep1.mp4".to_owned());
+    let row = store.insert_download(&new, 1).await.expect("insert");
+    assert_eq!(row.url, new.url);
+    assert_eq!(store.media_url(&row.id).await.expect("read"), new.media_url);
+
+    new.media_url = Some("  ".to_owned());
+    let blank = store.insert_download(&new, 2).await;
+    assert!(matches!(blank, Err(StoreError::Invalid(_))), "{blank:?}");
+}
+
+#[tokio::test]
+async fn notice_is_saved_and_cleared_when_queued_again() {
+    let store = store().await;
+    let row = add(&store, "https://example.com/v", 0, 1).await;
+    assert_eq!(row.notice, None);
+    store
+        .set_notice(&row.id, DownloadNotice::NoSound)
+        .await
+        .expect("notice");
+    store
+        .set_status(&row.id, DownloadStatus::Done, None, 2)
+        .await
+        .expect("done");
+    assert_eq!(
+        get(&store, &row.id).await.notice,
+        Some(DownloadNotice::NoSound)
+    );
+    store
+        .set_status(&row.id, DownloadStatus::Queued, None, 3)
+        .await
+        .expect("queued");
+    assert_eq!(get(&store, &row.id).await.notice, None);
+
+    let missing = store
+        .set_notice(&DownloadId("x".to_owned()), DownloadNotice::NoSound)
+        .await;
+    assert!(matches!(missing, Err(StoreError::NotFound(_))));
+}
+
+#[tokio::test]
+async fn unknown_notice_reads_as_none() {
+    let store = store().await;
+    let row = add(&store, "https://example.com/v", 0, 1).await;
+    sqlx::query("UPDATE downloads SET notice = 'fromAFutureVersion'")
+        .execute(&store.pool)
+        .await
+        .expect("update");
+    assert_eq!(get(&store, &row.id).await.notice, None);
 }

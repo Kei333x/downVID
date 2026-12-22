@@ -29,6 +29,7 @@ export function makeRow(overrides: Partial<DownloadRow_Serialize> = {}): Downloa
     finishedAt: null,
     subtitles: null,
     playlist: null,
+    notice: null,
     ...overrides,
   };
 }

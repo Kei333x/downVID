@@ -34,6 +34,7 @@ const VIDEO: Analysis_Serialize = {
     id: "abc",
     extractor: "youtube",
     webpageUrl: URL_IN,
+    pageUrl: null,
     title: "Video title",
     uploader: "Author",
     channelUrl: null,

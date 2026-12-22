@@ -6,6 +6,7 @@ expression: info
   "id": "jNQXAC9IVRw",
   "extractor": "youtube",
   "webpageUrl": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+  "pageUrl": null,
   "title": "Me at the zoo",
   "uploader": "Sample Channel",
   "channelUrl": "https://www.youtube.com/@samplechannel",

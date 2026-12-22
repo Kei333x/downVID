@@ -167,6 +167,7 @@ pub fn smart_label(request: &FormatRequest) -> String {
 /// Smart Mode `NewDownload`: no prior analysis (`title: None`), the queue analyzes it on its own.
 pub fn smart_download(settings: &Settings, url: &str, output_dir: String) -> NewDownload {
     NewDownload {
+        media_url: None,
         url: url.to_owned(),
         extractor: None,
         media_id: None,

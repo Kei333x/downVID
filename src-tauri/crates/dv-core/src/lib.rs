@@ -16,9 +16,9 @@ pub use choice::{
     VideoCodec, VideoOption,
 };
 pub use download::{
-    DownloadFilter, DownloadId, DownloadPage, DownloadProgress, DownloadRow, DownloadStatus,
-    NewDownload, PlaylistRef, ProgressPhase, SubtitleMode, SubtitleRequest, playlist_index_prefix,
-    safe_dir_name,
+    DownloadFilter, DownloadId, DownloadNotice, DownloadPage, DownloadProgress, DownloadRow,
+    DownloadStatus, NewDownload, PlaylistRef, ProgressPhase, SubtitleMode, SubtitleRequest,
+    playlist_index_prefix, safe_dir_name,
 };
 pub use error::{ErrorCode, UserError};
 pub use media::{

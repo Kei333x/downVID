@@ -558,6 +558,7 @@ mod tests {
 
     fn media(webpage_url: &str, duration_s: Option<f64>) -> MediaInfo {
         MediaInfo {
+            page_url: None,
             id: "x".to_owned(),
             extractor: "generic".to_owned(),
             webpage_url: webpage_url.to_owned(),

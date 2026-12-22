@@ -88,6 +88,26 @@ describe("useDownloadEvents", () => {
     expect(rowsOf(client, "failed")).toEqual([]);
   });
 
+  it("status: the notice of a completed download reaches its row", async () => {
+    const { client } = setup();
+    seed(client, "all", [makeRow({ id: ID_A, status: "postprocessing" })]);
+    await ready();
+
+    mocks.handlers.status?.({
+      payload: { id: ID_A, status: "done", error: null, notice: "noSound" },
+    });
+    frame();
+
+    expect(rowsOf(client, "all")[0]?.notice).toBe("noSound");
+
+    mocks.handlers.status?.({
+      payload: { id: ID_A, status: "queued", error: null, notice: null },
+    });
+    frame();
+
+    expect(rowsOf(client, "all")[0]?.notice).toBeNull();
+  });
+
   it("removed: removes the row from all lists", async () => {
     const { client } = setup();
     const row = makeRow({ id: ID_A });
