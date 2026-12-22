@@ -4,6 +4,7 @@ import type { Container, SubtitleMode } from "@/bindings";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { TabList, tabPanelProps } from "@/components/ui/Tabs";
+import { RemoteImage } from "@/features/settings/RemoteImage";
 import { useTranslation } from "@/i18n";
 import { VIDEO_CONTAINERS } from "../analyze/build";
 import { toUserError } from "../downloads/commandError";
@@ -194,11 +195,10 @@ export function PlaylistChoices({ playlist, onClose }: PlaylistChoicesProps) {
                 />
                 <span className="w-10 shrink-0 text-right text-xs text-muted">{entry.index}</span>
                 {entry.thumbnail ? (
-                  <img
+                  <RemoteImage
                     src={entry.thumbnail}
-                    alt=""
-                    loading="lazy"
                     className="h-9 w-16 shrink-0 rounded object-cover"
+                    fallback={<div className="h-9 w-16 shrink-0 rounded bg-thumb" />}
                   />
                 ) : (
                   <div className="h-9 w-16 shrink-0 rounded bg-thumb" />

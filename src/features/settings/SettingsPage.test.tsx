@@ -120,10 +120,12 @@ describe("SettingsPage", () => {
 
     const proxy = screen.getByLabelText("Proxy");
     await waitFor(() => expect(proxy.getAttribute("aria-invalid")).toBe("true"));
-    const proxyMessageId = proxy.getAttribute("aria-describedby");
-    expect(proxyMessageId).toBeTruthy();
-    const proxyAlert = document.getElementById(proxyMessageId ?? "");
-    expect(proxyAlert?.textContent).toBe("Invalid proxy address.");
+    // The field is described by its hint and by the error.
+    const proxyTexts = (proxy.getAttribute("aria-describedby") ?? "")
+      .split(" ")
+      .map((id) => document.getElementById(id)?.textContent);
+    expect(proxyTexts).toHaveLength(2);
+    expect(proxyTexts).toContain("Invalid proxy address.");
 
     const concurrent = screen.getByLabelText("Concurrent downloads (1–10)");
     const concurrentAlert = document.getElementById(

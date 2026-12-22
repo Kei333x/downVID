@@ -352,7 +352,11 @@ function SettingsForm({ settings }: { settings: Settings_Serialize }) {
             />
           )}
         </Field>
-        <Field label={t("settings.network.proxy")} errors={err("proxy")}>
+        <Field
+          label={t("settings.network.proxy")}
+          hint={t("settings.network.proxyHint")}
+          errors={err("proxy")}
+        >
           {(props) => (
             <input
               {...props}

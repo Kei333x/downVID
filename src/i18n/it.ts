@@ -182,6 +182,8 @@ export const it = {
       rateLimit: "Limite di velocità (KiB/s, vuoto = nessuno)",
       proxy: "Proxy",
       proxyPlaceholder: "http://host:porta oppure socks5://host:porta",
+      proxyHint:
+        "Usato per download, finestre di accesso e aggiornamenti. Con un proxy le miniature dei video non vengono caricate.",
     },
     advanced: {
       filenameTemplate: "Modello del nome del file",

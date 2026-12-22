@@ -184,6 +184,8 @@ export const en: Translations = {
       rateLimit: "Speed limit (KiB/s, empty = none)",
       proxy: "Proxy",
       proxyPlaceholder: "http://host:port or socks5://host:port",
+      proxyHint:
+        "Used for downloads, sign-in windows and updates. With a proxy, video thumbnails are not loaded.",
     },
     advanced: {
       filenameTemplate: "File name template",

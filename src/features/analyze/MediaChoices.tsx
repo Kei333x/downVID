@@ -3,6 +3,7 @@ import type { Container, FormatChoices_Serialize, SubtitleMode } from "@/binding
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { TabList, tabPanelProps } from "@/components/ui/Tabs";
+import { RemoteImage } from "@/features/settings/RemoteImage";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { toUserError } from "../downloads/commandError";
@@ -127,7 +128,7 @@ export function MediaChoices({ media, choices, onClose }: MediaChoicesProps) {
     <div className="flex flex-col gap-3">
       <div className="flex gap-3">
         {media.thumbnail ? (
-          <img src={media.thumbnail} alt="" className="h-20 w-36 shrink-0 rounded object-cover" />
+          <RemoteImage src={media.thumbnail} className="h-20 w-36 shrink-0 rounded object-cover" />
         ) : null}
         <div className="min-w-0">
           <p className="truncate font-medium" title={media.title}>

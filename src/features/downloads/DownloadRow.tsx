@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { RemoteImage } from "@/features/settings/RemoteImage";
 import { useTranslation } from "@/i18n";
 import { cn } from "@/lib/cn";
 import { loginSiteFor, needsLogin } from "../accounts/domain";
@@ -98,12 +99,7 @@ export function DownloadRow({
     >
       <div className="relative h-[72px] w-32 shrink-0 overflow-hidden rounded-ctl bg-thumb">
         {row.thumbnailUrl ? (
-          <img
-            src={row.thumbnailUrl}
-            alt=""
-            loading="lazy"
-            className="h-full w-full object-cover"
-          />
+          <RemoteImage src={row.thumbnailUrl} className="h-full w-full object-cover" />
         ) : null}
         {row.durationS !== null ? (
           <span className="tabular-nums absolute right-1.5 bottom-1.5 rounded bg-black/75 px-1.5 text-xs text-white">
