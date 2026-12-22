@@ -105,6 +105,25 @@ impl Auth {
         }
     }
 
+    /// Closes the login window if it was opened with a different proxy: it cannot change network.
+    pub async fn proxy_changed(&self, proxy: Option<&str>) {
+        let mut session = self.session.lock().await;
+        let args = crate::capture::webview_args(proxy);
+        if session
+            .as_ref()
+            .is_none_or(|s| args.as_ref() == Ok(&s.browser_args))
+        {
+            return;
+        }
+        let Some(window) = self.app.get_webview_window(LOGIN_LABEL) else {
+            return;
+        };
+        match window.close() {
+            Ok(()) => *session = None,
+            Err(err) => log::warn!("login window not closed: {err}"),
+        }
+    }
+
     /// Saves the session site's cookies, closes the window and returns the account.
     pub async fn save(&self) -> Result<Account, UserError> {
         // The mutex stays locked until the end: no open or cancel can interleave.
@@ -173,11 +192,16 @@ pub async fn open(auth: &Arc<Auth>, url: &str, proxy: Option<&str>) -> Result<()
         };
         if current.browser_args != browser_args {
             // The proxy changed while the window was open: it would still use the old network.
-            *session = None;
-            if let Err(err) = window.close() {
-                log::warn!("login window not closed: {err}");
-            }
-            return Err(closing());
+            return match window.close() {
+                Ok(()) => {
+                    *session = None;
+                    Err(closing())
+                }
+                Err(err) => {
+                    log::warn!("login window not closed: {err}");
+                    Err(closing())
+                }
+            };
         }
         current.domain = domain;
         for result in [

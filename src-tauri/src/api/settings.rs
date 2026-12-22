@@ -66,6 +66,9 @@ pub async fn set_settings(
     })
     .await?;
     apply_settings(&state, &settings).await;
+    if settings.proxy != current.proxy {
+        state.auth.proxy_changed(settings.proxy.as_deref()).await;
+    }
     let channel_changed = settings.ytdlp_channel != current.ytdlp_channel;
     *current = settings.clone();
     drop(current);

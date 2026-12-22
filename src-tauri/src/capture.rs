@@ -332,14 +332,28 @@ fn is_private_host(url: &Url) -> bool {
     let ip = host.trim_start_matches('[').trim_end_matches(']');
     let private_v4 = |ip: std::net::Ipv4Addr| {
         let [a, b, ..] = ip.octets();
-        ip.is_private() || ip.is_link_local() || (a == 100 && (64..128).contains(&b))
+        ip.is_private()
+            || ip.is_link_local()
+            || ip.is_broadcast()
+            || (a == 100 && (64..128).contains(&b))
+            || (a == 198 && (18..20).contains(&b))
+    };
+    // IPv4 addresses inside IPv6 ones: mapped, compatible and NAT64.
+    let embedded_v4 = |ip: std::net::Ipv6Addr| {
+        let nat64 = ip.segments().starts_with(&[0x64, 0xff9b, 0, 0, 0, 0]);
+        if nat64 {
+            ip.octets().last_chunk::<4>().map(|last| (*last).into())
+        } else {
+            ip.to_ipv4()
+        }
     };
     match ip.parse::<std::net::IpAddr>() {
         Ok(std::net::IpAddr::V4(ip)) => private_v4(ip),
         Ok(std::net::IpAddr::V6(ip)) => {
             ip.is_unique_local()
                 || ip.is_unicast_link_local()
-                || ip.to_ipv4_mapped().is_some_and(private_v4)
+                || (ip.segments()[0] & 0xffc0) == 0xfec0
+                || embedded_v4(ip).is_some_and(private_v4)
         }
         Err(_) => {
             !host.contains('.')
@@ -783,6 +797,10 @@ mod tests {
             "http://[fd00::1]/a.mp4",
             "http://[fe80::1]/a.mp4",
             "http://[::ffff:192.168.1.1]/a.mp4",
+            "http://[::192.168.1.1]/a.mp4",
+            "http://[64:ff9b::192.168.1.1]/a.mp4",
+            "http://[fec0::1]/a.mp4",
+            "http://198.18.0.1/a.mp4",
             "http://nas/a.mp4",
             "http://nas.local/a.mp4",
         ];
@@ -805,6 +823,8 @@ mod tests {
         for public in [
             "https://1.1.1.1/a.mp4",
             "https://100.128.0.1/a.mp4",
+            "https://[2606:4700::1111]/a.mp4",
+            "https://[64:ff9b::1.1.1.1]/a.mp4",
             "https://a.example/b",
         ] {
             assert!(!is_private_host(&url(public)), "{public}");
