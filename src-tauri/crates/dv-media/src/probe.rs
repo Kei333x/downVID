@@ -214,6 +214,9 @@ pub struct Expectations {
 pub enum Problem {
     MissingVideo,
     MissingAudio,
+    /// Like [`Self::MissingAudio`] when the request did not name an audio track: the source may
+    /// be silent (animated image, clip without sound) and the file is then complete.
+    NoSound,
     UnexpectedVideo,
     WrongContainer {
         expected: Container,
@@ -230,7 +233,7 @@ impl Problem {
     pub fn is_blocking(&self) -> bool {
         !matches!(
             self,
-            Self::MissingCover | Self::MissingMetadata | Self::MissingChapters
+            Self::NoSound | Self::MissingCover | Self::MissingMetadata | Self::MissingChapters
         )
     }
 
@@ -239,6 +242,7 @@ impl Problem {
         match self {
             Self::MissingVideo => "The file does not contain the video track.".to_owned(),
             Self::MissingAudio => "The file does not contain the audio track.".to_owned(),
+            Self::NoSound => "The video has no sound.".to_owned(),
             Self::UnexpectedVideo => {
                 "The file contains a video track, but only audio was requested.".to_owned()
             }
@@ -289,17 +293,20 @@ pub fn verify(
     request: &FormatRequest,
     expect: &Expectations,
 ) -> Vec<Problem> {
-    let (want_video, want_audio) = match request {
-        FormatRequest::Video { .. } => (true, true),
-        FormatRequest::Audio { .. } => (false, true),
+    // Problem to report for a file without audio, if any.
+    let (want_video, no_audio) = match request {
+        FormatRequest::Video { .. } => (true, Some(Problem::NoSound)),
+        FormatRequest::Audio { .. } => (false, Some(Problem::MissingAudio)),
         FormatRequest::Exact {
             video_format_id,
             audio_format_id,
             ..
-        } => (
-            video_format_id.is_some(),
-            !(video_format_id.is_some() && audio_format_id.is_none()),
-        ),
+        } => match (video_format_id, audio_format_id) {
+            (video, Some(_)) => (video.is_some(), Some(Problem::MissingAudio)),
+            (Some(_), None) => (true, None),
+            // Downloaded like a `Video` without limits.
+            (None, None) => (true, Some(Problem::NoSound)),
+        },
     };
     // The same container that `format_args` asked yt-dlp for.
     let container = request.effective_container();
@@ -307,8 +314,8 @@ pub fn verify(
     if want_video && report.video.is_none() {
         problems.push(Problem::MissingVideo);
     }
-    if want_audio && report.audio.is_none() {
-        problems.push(Problem::MissingAudio);
+    if report.audio.is_none() {
+        problems.extend(no_audio);
     }
     if !want_video && report.video.is_some() {
         problems.push(Problem::UnexpectedVideo);
@@ -504,7 +511,11 @@ mod tests {
         let mut no_audio = mp4.clone();
         no_audio.audio = None;
         assert_eq!(
-            verify(&no_audio, &video(Container::Mp4), &NONE),
+            verify(
+                &no_audio,
+                &exact(Some("1"), Some("2"), Container::Mp4),
+                &NONE
+            ),
             [Problem::MissingAudio]
         );
         // Audio-only Exact: with no video in the file, only MissingAudio remains.
@@ -551,6 +562,33 @@ mod tests {
             ]
         );
         assert!(got.iter().all(|p| !p.is_blocking()));
+    }
+
+    /// The source may have no sound: retrying the download would never help.
+    #[test]
+    fn silent_video_is_valid_when_no_audio_track_was_chosen() {
+        let mut silent = report("youtube_mp4.json");
+        silent.audio = None;
+        for request in [
+            video(Container::Mp4),
+            exact(None, None, Container::Mp4),
+            exact(Some("1"), None, Container::Mp4),
+        ] {
+            let problems = verify(&silent, &request, &NONE);
+            assert!(
+                problems.iter().all(|p| !p.is_blocking()),
+                "{request:?}: {problems:?}"
+            );
+        }
+        for request in [
+            audio(Container::M4a),
+            exact(None, Some("2"), Container::M4a),
+            exact(Some("1"), Some("2"), Container::Mp4),
+        ] {
+            let problems = verify(&silent, &request, &NONE);
+            assert!(problems.contains(&Problem::MissingAudio), "{request:?}");
+            assert!(Problem::MissingAudio.is_blocking());
+        }
     }
 
     #[test]
@@ -612,6 +650,8 @@ mod tests {
         ];
         assert!(blocking.iter().all(Problem::is_blocking));
         assert!(blocking.iter().all(|p| !p.message().is_empty()));
+        assert!(!Problem::NoSound.is_blocking());
+        assert!(!Problem::NoSound.message().is_empty());
         assert!(!Problem::MissingCover.is_blocking());
         assert!(!Problem::MissingCover.message().is_empty());
         assert!(!Problem::MissingMetadata.message().is_empty());

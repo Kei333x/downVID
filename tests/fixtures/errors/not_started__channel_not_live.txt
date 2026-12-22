@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/utils/_utils.py (UserNotLive, yt-dlp 2026.11.23)
+ERROR: [twitch:stream] samplechannel: The channel is not currently live

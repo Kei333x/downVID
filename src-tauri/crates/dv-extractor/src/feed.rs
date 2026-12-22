@@ -17,6 +17,7 @@ use crate::analyze::{
     AnalyzeTools, CookieCopy, cookies_copy, push_cookies, push_proxy, run, validate_url,
 };
 use crate::errors::{classify_stderr, user_message};
+use crate::lenient;
 
 /// Maximum time for a feed read.
 pub const FEED_TIMEOUT: Duration = Duration::from_secs(120);
@@ -113,10 +114,10 @@ pub fn feed_args(
     Ok(args)
 }
 
-/// Title and entries of a feed. Only entries with an `id` and a `url` are kept (a nested tab
-/// without a `url` is dropped).
+/// Title and entries of a feed. Only entries with a `url` are kept (a nested tab without one is
+/// dropped); a missing `id`, common outside `YouTube`, is replaced by the `url`.
 pub fn parse_feed(json: &str) -> Result<(Option<String>, Vec<FeedItem>), serde_json::Error> {
-    let root: Value = serde_json::from_str(json)?;
+    let root: Value = lenient::from_str(json)?;
     Ok(feed_from_root(&root))
 }
 
@@ -141,10 +142,9 @@ fn is_playlist_entry(entry: &Value) -> bool {
 fn feed_from_root(root: &Value) -> (Option<String>, Vec<FeedItem>) {
     let title = root
         .get("title")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .map(str::to_owned);
+        .and_then(lenient::value_text)
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty());
     let items = root
         .get("entries")
         .and_then(Value::as_array)
@@ -163,18 +163,17 @@ fn parse_entry(entry: &Value) -> Option<FeedItem> {
     let text = |key: &str| {
         entry
             .get(key)
-            .and_then(Value::as_str)
+            .and_then(lenient::value_text)
             .filter(|v| !v.is_empty())
     };
-    let id = text("id")?;
     let url = text("url")?;
     let live_status = text("live_status");
-    let live = matches!(live_status, Some("is_live" | "is_upcoming"))
+    let live = matches!(live_status.as_deref(), Some("is_live" | "is_upcoming"))
         || entry.get("is_live").and_then(Value::as_bool) == Some(true);
     Some(FeedItem {
-        id: id.to_owned(),
-        url: url.to_owned(),
-        title: text("title").map(str::to_owned),
+        id: text("id").unwrap_or_else(|| url.clone()),
+        title: text("title"),
+        url,
         duration_s: entry.get("duration").and_then(Value::as_f64),
         live,
     })
@@ -207,7 +206,7 @@ pub async fn fetch_feed(
     if !output.success {
         return Err(classify_stderr(&output.stderr));
     }
-    let root: Value = serde_json::from_str(&output.stdout).map_err(|err| UserError {
+    let root: Value = lenient::from_str(&output.stdout).map_err(|err| UserError {
         code: ErrorCode::Unknown,
         message: user_message(ErrorCode::Unknown).to_owned(),
         detail: Some(err.to_string()),
@@ -336,9 +335,28 @@ mod tests {
                 ("b", true),
                 ("c", true),
                 ("d", false),
-                ("e", false)
+                ("e", false),
+                // Without an `id`, the address is the identifier.
+                ("https://x/g", false)
             ]
         );
+    }
+
+    #[test]
+    fn odd_values_do_not_lose_the_feed() {
+        let (title, items) = parse_feed(
+            r#"{"title":"cut \ud83d","entries":[
+                {"id":22,"url":"https://x/a","title":7},
+                {"id":"b","url":"https://x/b","title":"\ude00","duration":NaN},
+                5,
+                {"id":"c","url":"https://x/c","duration":1e999}]}"#,
+        )
+        .unwrap();
+        assert_eq!(title.as_deref(), Some("cut \u{fffd}"));
+        let ids: Vec<_> = items.iter().map(|i| i.id.as_str()).collect();
+        assert_eq!(ids, ["22", "b", "c"]);
+        assert_eq!(items[0].title.as_deref(), Some("7"));
+        assert_eq!(items[1].duration_s, None);
     }
 
     #[test]

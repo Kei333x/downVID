@@ -6,5 +6,6 @@ pub mod download;
 pub mod errors;
 pub mod feed;
 pub mod format;
+mod lenient;
 pub mod parse;
 pub mod progress;

@@ -63,6 +63,13 @@ pub struct Format {
     pub audio_channels: Option<u32>,
     /// yt-dlp language preference (`language_preference`): higher = original language.
     pub language_preference: Option<i32>,
+    /// Format preference given by the yt-dlp extractor (`preference`), used only to choose among
+    /// equal rows: it is not sent to the UI.
+    #[serde(skip)]
+    pub preference: Option<i32>,
+    /// Preference of the source of the format (`source_preference`), like [`Self::preference`].
+    #[serde(skip)]
+    pub source_preference: Option<i32>,
 }
 
 /// Dynamic range (yt-dlp `dynamic_range`).

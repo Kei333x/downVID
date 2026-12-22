@@ -1,0 +1,2 @@
+# captured: 2026-12-22, yt-dlp 2026.12.12, command: yt-dlp --ignore-config --simulate -f zz --load-info-json <local file>
+ERROR: [generic] abc: Requested format is not available. Use --list-formats for a list of available formats

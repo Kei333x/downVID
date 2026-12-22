@@ -18,8 +18,10 @@ use std::collections::{HashMap, HashSet};
 
 use dv_core::{Analysis, AnalyzeResult, ErrorCode, MediaInfo, UserError, cookie_domain};
 use serde::Deserialize;
+use url::Url;
 
 use crate::analyze::validate_url;
+use crate::lenient;
 
 /// Title prefix with which the page script reports the videos it found.
 pub const REPORT_PREFIX: &str = "downvid-capture:";
@@ -132,9 +134,10 @@ pub fn is_foreign_embed(page_url: &str, media_url: &str) -> bool {
 /// A video address used by the page.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct Candidate {
+    #[serde(default, deserialize_with = "lenient::text_or_empty")]
     pub url: String,
     /// Duration in seconds read from the player; 0 if unknown.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::number_or_zero")]
     pub duration: f64,
 }
 
@@ -147,9 +150,13 @@ impl Candidate {
         self.has_extension(&["m3u8", "mpd"])
     }
 
+    /// Extension of the last segment of the path: the host (`https://site.mov`) does not count.
     fn has_extension(&self, extensions: &[&str]) -> bool {
-        let path = self.url.split(['?', '#']).next().unwrap_or_default();
-        std::path::Path::new(path).extension().is_some_and(|ext| {
+        let Ok(url) = Url::parse(&self.url) else {
+            return false;
+        };
+        let file = url.path().rsplit('/').next().unwrap_or_default();
+        std::path::Path::new(file).extension().is_some_and(|ext| {
             extensions
                 .iter()
                 .any(|known| ext.eq_ignore_ascii_case(known))
@@ -169,12 +176,12 @@ impl Candidate {
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 pub struct CaptureReport {
     /// Page title (`og:title` or the document title).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     pub title: Option<String>,
     /// Preview image (`og:image`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::text")]
     pub image: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "lenient::items")]
     pub items: Vec<Candidate>,
 }
 
@@ -219,7 +226,7 @@ pub fn parse_report(document_title: &str) -> Option<CaptureReport> {
 /// [`MAX_LINK_LEN`] are kept, at most [`MAX_REPORT_LINKS`].
 pub fn parse_page_report(document_title: &str) -> Option<PageReport> {
     let json = document_title.strip_prefix(REPORT_PREFIX)?;
-    let mut page: PageReport = serde_json::from_str(json).ok()?;
+    let mut page: PageReport = lenient::from_str(json).ok()?;
     page.report.items.retain(|c| {
         c.url.len() <= MAX_URL_LEN
             && validate_url(&c.url).is_ok()
@@ -287,6 +294,10 @@ pub const MAX_LINK_LEN: usize = 512;
 /// List links tried at most with yt-dlp (about 1–3 s each, in sequence).
 pub const MAX_LIST_LINKS: usize = 60;
 
+/// Links with more path segments are dropped: no video list is that deep, and the number of shapes
+/// to compare grows with the square of the segments (a hostile page could keep the app busy).
+const MAX_LINK_SEGMENTS: usize = 12;
+
 /// Links with the same shape needed to form a group, and list links needed to
 /// attempt the verification with yt-dlp.
 pub const MIN_LIST_LINKS: usize = 3;
@@ -302,7 +313,7 @@ struct PageLink {
 }
 
 impl PageLink {
-    /// `None` if it is not a valid `http(s)`, has credentials or is too long.
+    /// `None` if it is not a valid `http(s)`, has credentials or is too long or too deep.
     fn parse(raw: &str) -> Option<Self> {
         let raw = validate_url(raw).ok()?;
         if raw.len() > MAX_LINK_LEN {
@@ -321,8 +332,12 @@ impl PageLink {
         let segments: Vec<String> = path
             .split('/')
             .filter(|s| !s.is_empty())
+            .take(MAX_LINK_SEGMENTS + 1)
             .map(str::to_owned)
             .collect();
+        if segments.len() > MAX_LINK_SEGMENTS {
+            return None;
+        }
         let key = format!("{host}/{}?{query}", segments.join("/"));
         Some(Self {
             url: url.to_owned(),
@@ -376,7 +391,8 @@ fn looks_like_id(segment: &str) -> bool {
 ///
 /// Rules (generic, no particular site):
 /// - same registrable domain as the page ([`cookie_domain`]), `http(s)`, at most
-///   [`MAX_LINK_LEN`] characters, no credentials, different from the page itself;
+///   [`MAX_LINK_LEN`] characters and `MAX_LINK_SEGMENTS` segments, no credentials, different from
+///   the page itself;
 /// - duplicates removed: fragment (`#…`), trailing slash and `//` do not count, the query does; the
 ///   first in page order stays, without the fragment;
 /// - a **group** is a set of at least [`MIN_LIST_LINKS`] links with the same shape: same
@@ -1282,5 +1298,64 @@ mod tests {
         // A longer embedded one stays (rule of `prefer_capture`).
         let film = Ok(video("https://www.youtube.com/watch?v=f", Some(5000.0)));
         assert_eq!(chosen_candidate(CaptureNeed::Quiet, &film, &main), None);
+    }
+
+    /// The host is not a file name: `.mov`, `.mkv`… could be top-level domains.
+    #[test]
+    fn extension_is_read_only_from_the_path() {
+        for url in [
+            "https://evil.mov",
+            "https://evil.mov/",
+            "https://evil.mov?x=1",
+            "https://evil.mov#x",
+            "https://site.example/a.mp4/page",
+            "https://site.example/page?f=a.mp4",
+            "https://site.example/page#a.mp4",
+            "https://[bad/a.mp4",
+        ] {
+            assert!(!cand(url, 0.0).has_extension(MEDIA_EXTENSIONS), "{url}");
+        }
+        for url in [
+            "https://cdn.example/EP.MP4",
+            "https://cdn.example/a/b.c/ep.mp4?token=a/b.html#t=1",
+            "https://cdn.example/ep%20one.webm#x",
+        ] {
+            assert!(cand(url, 0.0).has_extension(MEDIA_EXTENSIONS), "{url}");
+        }
+    }
+
+    #[test]
+    fn odd_values_do_not_lose_the_report() {
+        let page = parse_page_report(
+            r#"downvid-capture:{"title":"cut \ud83d","image":5,"items":[
+                {"url":"https://cdn.example/a.mp4","duration":null},7,{"url":3},{},
+                {"url":"https://cdn.example/b.mp4","duration":90}],"links":["https://a.example/x",null]}"#,
+        )
+        .unwrap();
+        assert_eq!(page.report.title.as_deref(), Some("cut \u{fffd}"));
+        assert_eq!(
+            page.report.items,
+            [
+                cand("https://cdn.example/a.mp4", 0.0),
+                cand("https://cdn.example/b.mp4", 90.0)
+            ]
+        );
+        assert_eq!(page.links, ["https://a.example/x"]);
+    }
+
+    /// The work grows with the square of the segments: such links took over 10 seconds.
+    #[test]
+    fn links_with_too_many_segments_are_ignored() {
+        let page = "https://a.example/";
+        let deep = |segments: usize| -> Vec<String> {
+            (0..7)
+                .map(|n| format!("https://a.example/{n}{}", "/1".repeat(segments - 1)))
+                .collect()
+        };
+        assert_eq!(list_links(page, &deep(MAX_LINK_SEGMENTS)).len(), 7);
+        assert!(list_links(page, &deep(MAX_LINK_SEGMENTS + 1)).is_empty());
+        let start = std::time::Instant::now();
+        assert!(list_links(page, &deep(240)).is_empty());
+        assert!(start.elapsed() < std::time::Duration::from_secs(1));
     }
 }

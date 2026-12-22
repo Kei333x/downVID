@@ -183,6 +183,11 @@ const MAX_JSON_BYTES: usize = 256 * 1024 * 1024;
 /// stderr lines kept to classify the error (the last ones).
 const MAX_STDERR_LINES: usize = 200;
 
+/// Bytes kept of a longer stderr line: the start (`ERROR: [site] id: message`) and the end (the
+/// reason often follows a long address).
+const STDERR_LINE_HEAD: usize = 3 * 1024;
+const STDERR_LINE_TAIL: usize = 1024;
+
 /// Analyses `url` with `yt-dlp -J` and returns the result for the UI.
 pub async fn analyze(url: &str, tools: &AnalyzeTools) -> Result<Analysis, UserError> {
     validate_url(url)?;
@@ -226,7 +231,8 @@ pub(crate) async fn run(spec: CommandSpec, max_bytes: usize) -> Result<RunOutput
                 if stderr.len() == MAX_STDERR_LINES {
                     stderr.pop_front();
                 }
-                stderr.push_back(text);
+                // `max_line_bytes` is sized for the JSON on stdout and applies to stderr too.
+                stderr.push_back(shorten_stderr_line(text));
             }
         }
     }
@@ -237,6 +243,22 @@ pub(crate) async fn run(spec: CommandSpec, max_bytes: usize) -> Result<RunOutput
         stdout,
         stderr: Vec::from(stderr).join("\n"),
     })
+}
+
+/// Drops the middle of a line longer than the two limits together.
+fn shorten_stderr_line(line: String) -> String {
+    if line.len() <= STDERR_LINE_HEAD + STDERR_LINE_TAIL {
+        return line;
+    }
+    let mut head = STDERR_LINE_HEAD;
+    while !line.is_char_boundary(head) {
+        head -= 1;
+    }
+    let mut tail = line.len() - STDERR_LINE_TAIL;
+    while !line.is_char_boundary(tail) {
+        tail += 1;
+    }
+    format!("{} … {}", &line[..head], &line[tail..])
 }
 
 /// Runner error (missing binary, Job Object): does not depend on the URL.
@@ -460,7 +482,7 @@ pub fn interpret_links(page_url: &str, page_title: Option<&str>, stdout: &str) -
 const MAX_PAGE_TITLE_CHARS: usize = 200;
 
 /// Host of an already valid URL (without credentials or port).
-fn host_of(url: &str) -> &str {
+pub(crate) fn host_of(url: &str) -> &str {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     let host = authority.rsplit('@').next().unwrap_or_default();
@@ -644,6 +666,33 @@ mod tests {
         assert_eq!(list.title, "social.example");
         assert_eq!(list.uploader.as_deref(), Some("name"));
         assert_eq!(list.entries.len(), 2, "the non-http(s) link is dropped");
+    }
+
+    #[test]
+    fn long_stderr_lines_keep_what_the_classification_needs() {
+        let short = "ERROR: [x] a: Video unavailable".to_owned();
+        assert_eq!(shorten_stderr_line(short.clone()), short);
+        for filler in ["a", "è", "😀"] {
+            let long = filler.repeat(2_000_000 / filler.len());
+            for line in [
+                format!("ERROR: [x] a: Video unavailable {long}"),
+                format!("ERROR: [x] {long}: Video unavailable"),
+            ] {
+                let kept = shorten_stderr_line(line);
+                assert!(kept.len() <= STDERR_LINE_HEAD + STDERR_LINE_TAIL + 8);
+                assert_eq!(classify_stderr(&kept).code, ErrorCode::Unavailable);
+            }
+        }
+    }
+
+    /// The line cap of the runner follows the JSON: stderr has its own.
+    #[tokio::test]
+    async fn long_stderr_lines_are_not_kept_whole() {
+        let line = "ERROR: x ".to_owned() + &"y".repeat(7_000);
+        let spec = CommandSpec::new("cmd").args(["/d", "/c", &format!("echo {line}1>&2")]);
+        let output = run(spec, MAX_JSON_BYTES).await.unwrap();
+        assert!(output.stderr.starts_with("ERROR: x yyy"));
+        assert!(output.stderr.len() < 5_000, "{}", output.stderr.len());
     }
 
     #[tokio::test]

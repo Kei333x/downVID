@@ -3,7 +3,7 @@
 //! They are stored as a single JSON document (key `app` of the `settings` table). Fields missing
 //! from a JSON saved by an earlier version take their default value (`#[serde(default)]`).
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
 
 use crate::choice::{CodecPreference, Container, FormatRequest};
@@ -54,6 +54,8 @@ pub struct Settings {
     /// Automatically resume at startup the downloads interrupted on exit.
     pub resume_on_start: bool,
     /// yt-dlp filename template (e.g. `%(title)s [%(id)s].%(ext)s`).
+    #[serde(deserialize_with = "saved_filename_template")]
+    #[specta(type = String)]
     pub filename_template: String,
     pub embed_metadata: bool,
     pub embed_thumbnail: bool,
@@ -86,13 +88,32 @@ pub struct Settings {
 /// Maximum number of concurrent downloads allowed.
 pub const MAX_CONCURRENT: u32 = 10;
 
+/// Default filename template. The title is limited to 120 bytes: a file name cannot exceed 255
+/// characters and, where Windows has no long paths, the whole path (also that of the partial files
+/// in the job folder) cannot exceed 260. The id is never cut.
+pub const DEFAULT_FILENAME_TEMPLATE: &str = "%(title).120B [%(id)s].%(ext)s";
+
+/// Default of earlier versions, without the limit. Settings are saved in full, so whoever never
+/// changed the template has this text saved.
+const OLD_DEFAULT_FILENAME_TEMPLATE: &str = "%(title)s [%(id)s].%(ext)s";
+
+/// Reads a saved template: exactly the old default becomes the current one.
+fn saved_filename_template<'de, D: Deserializer<'de>>(de: D) -> Result<String, D::Error> {
+    let template = String::deserialize(de)?;
+    Ok(if template == OLD_DEFAULT_FILENAME_TEMPLATE {
+        DEFAULT_FILENAME_TEMPLATE.to_owned()
+    } else {
+        template
+    })
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             output_dir: None,
             max_concurrent: 3,
             resume_on_start: false,
-            filename_template: "%(title)s [%(id)s].%(ext)s".to_owned(),
+            filename_template: DEFAULT_FILENAME_TEMPLATE.to_owned(),
             embed_metadata: true,
             embed_thumbnail: true,
             embed_chapters: true,
@@ -311,5 +332,28 @@ mod tests {
         assert!(!is_valid_proxy("http://"));
         assert!(!is_valid_proxy("127.0.0.1:8080"));
         assert!(!is_valid_proxy("http://a b"));
+    }
+
+    /// The old default is saved in the settings of whoever never touched it.
+    #[test]
+    fn old_default_template_becomes_the_current_one() {
+        let load = |template: &str| -> String {
+            let json = serde_json::json!({ "filenameTemplate": template });
+            serde_json::from_value::<Settings>(json)
+                .expect("settings")
+                .filename_template
+        };
+        let current = Settings::default().filename_template;
+        assert!(current.contains("%(title).120B") && current.contains("[%(id)s]"));
+        assert!(template_problem(&current).is_none());
+        assert_eq!(load("%(title)s [%(id)s].%(ext)s"), current);
+        assert_eq!(load(&current), current);
+        for custom in [
+            "%(title)s.%(ext)s",
+            "%(title)s [%(id)s].%(ext)s ",
+            "x/%(title)s [%(id)s].%(ext)s",
+        ] {
+            assert_eq!(load(custom), custom);
+        }
     }
 }

@@ -1,0 +1,3 @@
+# captured: 2026-12-22, yt-dlp 2026.12.12, command: yt-dlp --ignore-config https://www.disneyplus.com/... (raised before any request, yt_dlp/extractor/unsupported.py)
+ERROR: [DRM] The requested site is known to use DRM protection. It will NOT be supported.
+       Please DO NOT open an issue, unless you have evidence that the video is not DRM protected

@@ -319,6 +319,13 @@
   // Only the fields the app reads: keeps the title short.
   const plain = (items) => items.map(({ url, duration }) => ({ url, duration }));
 
+  // At most `max` characters without splitting an emoji: half a surrogate pair is not valid JSON
+  // for the app. A pair already broken by the site becomes U+FFFD.
+  const shorten = (text, max) => {
+    const short = [...text].slice(0, max).join("");
+    return typeof short.toWellFormed === "function" ? short.toWellFormed() : short;
+  };
+
   const publish = () => {
     if (!document.title.startsWith(PREFIX)) pageTitle = document.title;
     const items = [...found.values()];
@@ -327,14 +334,17 @@
     const title = meta("og:title") || pageTitle || null;
     const image = meta("og:image");
     const report = {
-      title: title === null ? null : title.slice(0, 200),
+      title: title === null ? null : shorten(title, 200),
       image: image !== null && image.length <= 2048 ? image : null,
       items: plain(best(items)),
       links: [],
     };
     const text = () => PREFIX + JSON.stringify(report);
-    // Entries are already ordered by value: drop from the end.
+    // Entries are already ordered by value: drop from the end. The last one gives way only if
+    // it does not fit even without the image.
     while (report.items.length > 1 && text().length > TITLE_BUDGET) report.items.pop();
+    if (text().length > TITLE_BUDGET) report.image = null;
+    if (text().length > TITLE_BUDGET) report.items = [];
     let size = text().length;
     for (const link of links) {
       size += JSON.stringify(link).length + 1;

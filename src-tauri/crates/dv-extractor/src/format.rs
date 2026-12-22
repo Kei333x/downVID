@@ -18,10 +18,8 @@ use thiserror::Error;
 /// Translation errors of a `FormatRequest`.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum FormatError {
-    /// A `format_id` of `FormatRequest::Exact` contains characters other than
-    /// `[A-Za-z0-9_.-]` or is empty. The ids come from yt-dlp, but they end up in a command
-    /// line: validating upstream prevents `/`, `+`, `[` or spaces from changing the
-    /// meaning of the `-f` expression.
+    /// A `format_id` of `FormatRequest::Exact` is empty or contains a character that has a
+    /// meaning in the `-f` expression (`/`, `+`, `[`, spaces…).
     #[error("invalid format_id: {0:?}")]
     InvalidFormatId(String),
 }
@@ -90,48 +88,54 @@ fn video_args(
     args
 }
 
-/// `-f` selector for a video with optional limits:
-/// `bv*[height<=?H][fps<=?F]+ba/b[height<=?H][fps<=?F]/bv*+ba/b`.
+/// `-f` selector for a video with optional limits, from the strictest alternative to the general
+/// fallback (`bv*+ba/b`); each one is `bv*<filters>+ba/b<filters>`.
+///
+/// The height limit means the **shorter side** (a vertical 1080x1920 video is "1080p"). yt-dlp
+/// filters cannot compare the shorter side, so there are two alternatives:
+/// `[aspect_ratio<=1][width<=?H]`, which only matches vertical formats of known size, then
+/// `[height<=?H]` for everything else. `-S res:H` (see [`video_sort`]) is not enough on its own:
+/// yt-dlp puts the preference of the extractor before the user's order, so an "original" 4K file
+/// marked as preferred would win over the 1080p one.
 ///
 /// The `<=?` operators (instead of `<=`) also accept formats for which yt-dlp does not know
 /// the value: many sites do not expose `fps`, and a strict filter would exclude them all,
 /// triggering the final fallback with no limits (the opposite of what the user wants).
 ///
-/// With the MP4 container, `ogv` streams are excluded first (Theora/Vorbis, which MP4 does not
-/// accept: the remux would fail with "Conversion failed"). A real case found by the regression
-/// runs: Internet Archive offers a 240p mp4 and a 360p ogv, and with an unknown `vcodec` a
-/// codec filter is not enough. The order is: compatible within the limits, compatible beyond the limits,
-/// then the general fallback.
+/// With the MP4 container the streams it cannot hold are excluded first ([`MP4_COMPATIBLE`]).
+/// The order is: compatible within the limits, compatible beyond the limits, then the general
+/// fallback.
 fn video_selector(max_height: Option<u32>, max_fps: Option<u32>, container: Container) -> String {
-    let filters: String = [
-        max_height.map(|h| format!("[height<=?{h}]")),
-        max_fps.map(|f| format!("[fps<=?{f}]")),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
+    let fps = max_fps.map_or_else(String::new, |f| format!("[fps<=?{f}]"));
+    let mut limits = match max_height {
+        Some(h) => vec![
+            format!("[aspect_ratio<=1][width<=?{h}]{fps}"),
+            format!("[height<=?{h}]{fps}"),
+        ],
+        None if fps.is_empty() => Vec::new(),
+        None => vec![fps],
+    };
     let compatible = if container == Container::Mp4 {
+        limits.push(String::new());
         MP4_COMPATIBLE
     } else {
         ""
     };
-    let mut alternatives = Vec::new();
-    if !compatible.is_empty() {
-        alternatives.push(format!(
-            "bv*{filters}{compatible}+ba/b{filters}{compatible}"
-        ));
-        if !filters.is_empty() {
-            alternatives.push(format!("bv*{compatible}+ba/b{compatible}"));
-        }
-    } else if !filters.is_empty() {
-        alternatives.push(format!("bv*{filters}+ba/b{filters}"));
-    }
+    let mut alternatives: Vec<String> = limits
+        .iter()
+        .map(|limit| format!("bv*{limit}{compatible}+ba/b{limit}{compatible}"))
+        .collect();
     alternatives.push(VIDEO_FALLBACK.to_owned());
     alternatives.join("/")
 }
 
-/// Filter of the streams that the MP4 container can hold (see [`video_selector`]).
-const MP4_COMPATIBLE: &str = "[ext!=ogv]";
+/// Filter of the streams that the MP4 container can hold: for the others ffmpeg answers "codec not
+/// currently supported in container" and the download fails (verified with the bundled ffmpeg).
+///
+/// `ogv` files (Theora) are excluded by extension too, because some sites do not declare the
+/// codec. A real case found by the regression runs: Internet Archive offers a 240p mp4 and a 360p
+/// ogv, both with an unknown `vcodec`.
+const MP4_COMPATIBLE: &str = "[ext!=ogv][vcodec!~=?'^(vp0?8|theora|h263|flv|wmv|msmpeg4)']";
 
 /// `-S` fields for a video, in decreasing priority order.
 ///
@@ -142,7 +146,8 @@ const MP4_COMPATIBLE: &str = "[ext!=ogv]";
 /// Examples: "Avc with no limit" gives the highest resolution, and AVC only if it exists at that
 /// resolution; the 1080p + Avc preset gives `299+140` on `YouTube`.
 ///
-/// - `res` / `res:H` and `fps` / `fps:F`, always first and in this order. With the limit,
+/// - `res` (the shorter side) / `res:H` and `fps` / `fps:F`, always first and in this order. With
+///   the limit,
 ///   in the fallback branch (no format within the limits) they pick the format closest
 ///   to the limit, instead of the absolute best; without a limit (bare field) they sort by the
 ///   highest value.
@@ -154,6 +159,8 @@ const MP4_COMPATIBLE: &str = "[ext!=ogv]";
 ///   constraints.
 /// - `vcodec:<family>`: `avc`, `vp9` or `av01`, with the yt-dlp "limit" syntax (codecs
 ///   "above" the limit are put last).
+/// - `lang` before the audio codec: the original language matters more than the codec, and a
+///   dubbed AAC track must not win over the original in Opus.
 /// - `acodec:aac` for MP4 and `acodec:opus` for `WebM`: avoids Opus audio inside MP4 (poorly
 ///   supported) and AAC inside `WebM` (not allowed). `aac` is used and not `m4a` because in the
 ///   yt-dlp sort list `aac` precedes `mp?4a?`: a limit at `aac` keeps both `aac`
@@ -178,8 +185,8 @@ fn video_sort(
         CodecPreference::Av1 => sort.push("vcodec:av01".to_owned()),
     }
     match container {
-        Container::Mp4 => sort.push("acodec:aac".to_owned()),
-        Container::Webm => sort.push("acodec:opus".to_owned()),
+        Container::Mp4 => sort.extend(["lang".to_owned(), "acodec:aac".to_owned()]),
+        Container::Webm => sort.extend(["lang".to_owned(), "acodec:opus".to_owned()]),
         _ => {}
     }
     sort
@@ -215,13 +222,14 @@ fn audio_args(container: Container, bitrate_k: Option<u32>) -> Vec<String> {
 /// Audio source preference based on the target container.
 ///
 /// When the source codec matches the target one, yt-dlp copies the stream without
-/// re-encoding it: for M4A AAC is preferred and for Opus Opus is preferred. For the other
+/// re-encoding it: for M4A AAC is preferred and for Opus Opus is preferred, after the original
+/// language (`lang`, which is also the first field of the yt-dlp default order). For the other
 /// containers (MP3, OGG, FLAC, WAV) re-encoding is unavoidable anyway and the default
 /// ordering is left, which favours the best-quality source.
 fn audio_sort(container: Container) -> Option<&'static str> {
     match container {
-        Container::M4a => Some("acodec:aac"),
-        Container::Opus => Some("acodec:opus"),
+        Container::M4a => Some("lang,acodec:aac"),
+        Container::Opus => Some("lang,acodec:opus"),
         _ => None,
     }
 }
@@ -296,13 +304,15 @@ fn is_lossy(container: Container) -> bool {
     )
 }
 
-/// Valid ids contain only `[A-Za-z0-9_.-]` (some sites use `-` and `.`) and are not
-/// empty.
+/// An id is not empty and does not contain the characters that yt-dlp's `-f` parser treats as
+/// syntax (it reads the expression with Python's tokenizer, hence `#` and the quotes). Everything
+/// else (verified with the bundled yt-dlp) is allowed: ids include names of HLS tracks, like
+/// `hls-audio-Español` or `audio:it=1`. The id is the value of `-f`, so it cannot become an option.
 fn validate_format_id(id: &str) -> Result<(), FormatError> {
     let valid = !id.is_empty()
-        && id
+        && !id
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'));
+            .any(|c| c.is_whitespace() || c.is_control() || ",/+[]()#'\"\\".contains(c));
     if valid {
         Ok(())
     } else {
@@ -351,6 +361,14 @@ mod tests {
         }
     }
 
+    /// `[mp4]` in the expected values stands for [`MP4_COMPATIBLE`].
+    fn expand(expected: &[&str]) -> Vec<String> {
+        expected
+            .iter()
+            .map(|arg| arg.replace("[mp4]", MP4_COMPATIBLE))
+            .collect()
+    }
+
     #[expect(
         clippy::too_many_lines,
         reason = "table of cases, one case per variant"
@@ -377,9 +395,9 @@ mod tests {
                 req: video(None, None, CodecPreference::Any, false, Container::Mp4),
                 expected: &[
                     "-f",
-                    "bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b",
+                    "bv*[mp4]+ba/b[mp4]/bv*+ba/b",
                     "-S",
-                    "res,fps,hdr:sdr,acodec:aac",
+                    "res,fps,hdr:sdr,lang,acodec:aac",
                     "--merge-output-format",
                     "mp4",
                     "--remux-video",
@@ -397,9 +415,9 @@ mod tests {
                 ),
                 expected: &[
                     "-f",
-                    "bv*[height<=?1080][ext!=ogv]+ba/b[height<=?1080][ext!=ogv]/bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b",
+                    "bv*[aspect_ratio<=1][width<=?1080][mp4]+ba/b[aspect_ratio<=1][width<=?1080][mp4]/bv*[height<=?1080][mp4]+ba/b[height<=?1080][mp4]/bv*[mp4]+ba/b[mp4]/bv*+ba/b",
                     "-S",
-                    "res:1080,fps,hdr:sdr,vcodec:avc,acodec:aac",
+                    "res:1080,fps,hdr:sdr,vcodec:avc,lang,acodec:aac",
                     "--merge-output-format",
                     "mp4",
                     "--remux-video",
@@ -411,7 +429,7 @@ mod tests {
                 req: video(Some(2160), None, CodecPreference::Any, true, Container::Mkv),
                 expected: &[
                     "-f",
-                    "bv*[height<=?2160]+ba/b[height<=?2160]/bv*+ba/b",
+                    "bv*[aspect_ratio<=1][width<=?2160]+ba/b[aspect_ratio<=1][width<=?2160]/bv*[height<=?2160]+ba/b[height<=?2160]/bv*+ba/b",
                     "-S",
                     "res:2160,fps,hdr:12",
                     "--merge-output-format",
@@ -431,7 +449,7 @@ mod tests {
                 ),
                 expected: &[
                     "-f",
-                    "bv*[height<=?2160][fps<=?60]+ba/b[height<=?2160][fps<=?60]/bv*+ba/b",
+                    "bv*[aspect_ratio<=1][width<=?2160][fps<=?60]+ba/b[aspect_ratio<=1][width<=?2160][fps<=?60]/bv*[height<=?2160][fps<=?60]+ba/b[height<=?2160][fps<=?60]/bv*+ba/b",
                     "-S",
                     "res:2160,fps:60,hdr:12,vcodec:av01",
                     "--merge-output-format",
@@ -451,9 +469,9 @@ mod tests {
                 ),
                 expected: &[
                     "-f",
-                    "bv*[height<=?720][fps<=?30][ext!=ogv]+ba/b[height<=?720][fps<=?30][ext!=ogv]/bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b",
+                    "bv*[aspect_ratio<=1][width<=?720][fps<=?30][mp4]+ba/b[aspect_ratio<=1][width<=?720][fps<=?30][mp4]/bv*[height<=?720][fps<=?30][mp4]+ba/b[height<=?720][fps<=?30][mp4]/bv*[mp4]+ba/b[mp4]/bv*+ba/b",
                     "-S",
-                    "res:720,fps:30,hdr:sdr,acodec:aac",
+                    "res:720,fps:30,hdr:sdr,lang,acodec:aac",
                     "--merge-output-format",
                     "mp4",
                     "--remux-video",
@@ -485,9 +503,9 @@ mod tests {
                 ),
                 expected: &[
                     "-f",
-                    "bv*[height<=?480]+ba/b[height<=?480]/bv*+ba/b",
+                    "bv*[aspect_ratio<=1][width<=?480]+ba/b[aspect_ratio<=1][width<=?480]/bv*[height<=?480]+ba/b[height<=?480]/bv*+ba/b",
                     "-S",
-                    "res:480,fps,hdr:sdr,vcodec:vp9,acodec:opus",
+                    "res:480,fps,hdr:sdr,vcodec:vp9,lang,acodec:opus",
                     "--merge-output-format",
                     "webm",
                     "--remux-video",
@@ -501,7 +519,7 @@ mod tests {
                     "-f",
                     "bv*+ba/b",
                     "-S",
-                    "res,fps,hdr:12,acodec:opus",
+                    "res,fps,hdr:12,lang,acodec:opus",
                     "--merge-output-format",
                     "webm",
                     "--remux-video",
@@ -519,7 +537,7 @@ mod tests {
                 ),
                 expected: &[
                     "-f",
-                    "bv*[height<=?1440][fps<=?60]+ba/b[height<=?1440][fps<=?60]/bv*+ba/b",
+                    "bv*[aspect_ratio<=1][width<=?1440][fps<=?60]+ba/b[aspect_ratio<=1][width<=?1440][fps<=?60]/bv*[height<=?1440][fps<=?60]+ba/b[height<=?1440][fps<=?60]/bv*+ba/b",
                     "-S",
                     "res:1440,fps:60,hdr:12,vcodec:avc",
                     "--merge-output-format",
@@ -533,9 +551,9 @@ mod tests {
                 req: video(None, None, CodecPreference::Vp9, false, Container::Mp4),
                 expected: &[
                     "-f",
-                    "bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b",
+                    "bv*[mp4]+ba/b[mp4]/bv*+ba/b",
                     "-S",
-                    "res,fps,hdr:sdr,vcodec:vp9,acodec:aac",
+                    "res,fps,hdr:sdr,vcodec:vp9,lang,acodec:aac",
                     "--merge-output-format",
                     "mp4",
                     "--remux-video",
@@ -547,9 +565,9 @@ mod tests {
                 req: video(Some(4320), None, CodecPreference::Av1, true, Container::Mp4),
                 expected: &[
                     "-f",
-                    "bv*[height<=?4320][ext!=ogv]+ba/b[height<=?4320][ext!=ogv]/bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b",
+                    "bv*[aspect_ratio<=1][width<=?4320][mp4]+ba/b[aspect_ratio<=1][width<=?4320][mp4]/bv*[height<=?4320][mp4]+ba/b[height<=?4320][mp4]/bv*[mp4]+ba/b[mp4]/bv*+ba/b",
                     "-S",
-                    "res:4320,fps,hdr:12,vcodec:av01,acodec:aac",
+                    "res:4320,fps,hdr:12,vcodec:av01,lang,acodec:aac",
                     "--merge-output-format",
                     "mp4",
                     "--remux-video",
@@ -567,9 +585,9 @@ mod tests {
                 ),
                 expected: &[
                     "-f",
-                    "bv*[height<=?1080][ext!=ogv]+ba/b[height<=?1080][ext!=ogv]/bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b",
+                    "bv*[aspect_ratio<=1][width<=?1080][mp4]+ba/b[aspect_ratio<=1][width<=?1080][mp4]/bv*[height<=?1080][mp4]+ba/b[height<=?1080][mp4]/bv*[mp4]+ba/b[mp4]/bv*+ba/b",
                     "-S",
-                    "res:1080,fps,hdr:sdr,acodec:aac",
+                    "res:1080,fps,hdr:sdr,lang,acodec:aac",
                     "--merge-output-format",
                     "mp4",
                     "--remux-video",
@@ -581,9 +599,9 @@ mod tests {
                 req: video(None, None, CodecPreference::Avc, true, Container::Flac),
                 expected: &[
                     "-f",
-                    "bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b",
+                    "bv*[mp4]+ba/b[mp4]/bv*+ba/b",
                     "-S",
-                    "res,fps,hdr:12,vcodec:avc,acodec:aac",
+                    "res,fps,hdr:12,vcodec:avc,lang,acodec:aac",
                     "--merge-output-format",
                     "mp4",
                     "--remux-video",
@@ -624,7 +642,7 @@ mod tests {
                     "-f",
                     "ba/b",
                     "-S",
-                    "acodec:aac",
+                    "lang,acodec:aac",
                     "-x",
                     "--audio-format",
                     "m4a",
@@ -639,7 +657,7 @@ mod tests {
                     "-f",
                     "ba/b",
                     "-S",
-                    "acodec:aac",
+                    "lang,acodec:aac",
                     "-x",
                     "--audio-format",
                     "m4a",
@@ -654,7 +672,7 @@ mod tests {
                     "-f",
                     "ba/b",
                     "-S",
-                    "acodec:opus",
+                    "lang,acodec:opus",
                     "-x",
                     "--audio-format",
                     "opus",
@@ -710,7 +728,7 @@ mod tests {
                     "-f",
                     "ba/b",
                     "-S",
-                    "acodec:aac",
+                    "lang,acodec:aac",
                     "-x",
                     "--audio-format",
                     "m4a",
@@ -725,7 +743,7 @@ mod tests {
                     "-f",
                     "ba/b",
                     "-S",
-                    "acodec:aac",
+                    "lang,acodec:aac",
                     "-x",
                     "--audio-format",
                     "m4a",
@@ -832,7 +850,7 @@ mod tests {
                     "-f",
                     "bv*+ba/b",
                     "-S",
-                    "res,fps,hdr:12,acodec:opus",
+                    "res,fps,hdr:12,lang,acodec:opus",
                     "--merge-output-format",
                     "webm",
                     "--remux-video",
@@ -844,9 +862,9 @@ mod tests {
                 req: exact(None, None, Container::Wav),
                 expected: &[
                     "-f",
-                    "bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b",
+                    "bv*[mp4]+ba/b[mp4]/bv*+ba/b",
                     "-S",
-                    "res,fps,hdr:12,acodec:aac",
+                    "res,fps,hdr:12,lang,acodec:aac",
                     "--merge-output-format",
                     "mp4",
                     "--remux-video",
@@ -868,7 +886,7 @@ mod tests {
             let args = format_args(&case.req).unwrap_or_else(|e| {
                 panic!("case {:?}: unexpected error {e}", case.name);
             });
-            assert_eq!(args, case.expected, "case {:?}", case.name);
+            assert_eq!(args, expand(case.expected), "case {:?}", case.name);
         }
     }
 
@@ -965,7 +983,7 @@ mod tests {
         assert_eq!(video_selector(None, None, mkv), "bv*+ba/b");
         assert_eq!(
             video_selector(Some(1080), None, mkv),
-            "bv*[height<=?1080]+ba/b[height<=?1080]/bv*+ba/b"
+            "bv*[aspect_ratio<=1][width<=?1080]+ba/b[aspect_ratio<=1][width<=?1080]/bv*[height<=?1080]+ba/b[height<=?1080]/bv*+ba/b"
         );
         assert_eq!(
             video_selector(None, Some(60), mkv),
@@ -973,21 +991,23 @@ mod tests {
         );
         assert_eq!(
             video_selector(Some(720), Some(24), mkv),
-            "bv*[height<=?720][fps<=?24]+ba/b[height<=?720][fps<=?24]/bv*+ba/b"
+            "bv*[aspect_ratio<=1][width<=?720][fps<=?24]+ba/b[aspect_ratio<=1][width<=?720][fps<=?24]/bv*[height<=?720][fps<=?24]+ba/b[height<=?720][fps<=?24]/bv*+ba/b"
         );
     }
 
-    /// MP4: first the compatible streams (no `ogv`), then beyond the limits, then any.
+    /// MP4: first the compatible streams, then beyond the limits, then any.
     #[test]
     fn mp4_selector_prefers_compatible_streams() {
         let mp4 = Container::Mp4;
         assert_eq!(
-            video_selector(None, None, mp4),
-            "bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b"
+            [video_selector(None, None, mp4)],
+            *expand(&["bv*[mp4]+ba/b[mp4]/bv*+ba/b"])
         );
         assert_eq!(
-            video_selector(Some(360), None, mp4),
-            "bv*[height<=?360][ext!=ogv]+ba/b[height<=?360][ext!=ogv]/bv*[ext!=ogv]+ba/b[ext!=ogv]/bv*+ba/b"
+            [video_selector(Some(360), None, mp4)],
+            *expand(&[
+                "bv*[aspect_ratio<=1][width<=?360][mp4]+ba/b[aspect_ratio<=1][width<=?360][mp4]/bv*[height<=?360][mp4]+ba/b[height<=?360][mp4]/bv*[mp4]+ba/b[mp4]/bv*+ba/b"
+            ])
         );
         // The other video containers do not change.
         assert_eq!(video_selector(None, None, Container::Webm), "bv*+ba/b");
@@ -1063,7 +1083,10 @@ mod tests {
 
     #[test]
     fn invalid_format_ids_are_rejected() {
-        let bad = ["", "137 140", "a/b", "137+140", "x[y]", "é1", "a\"b", "..;"];
+        let bad = [
+            "", "137 140", "a/b", "137+140", "x[y]", "a\"b", "a'b", "a,b", "(a)", "a#b", "a\\b",
+            "a\nb", "a\u{a0}b",
+        ];
         for id in bad {
             let err = format_args(&exact(Some(id), None, Container::Mp4)).expect_err("rifiutato");
             assert_eq!(
@@ -1085,7 +1108,19 @@ mod tests {
                 "coppia {id:?}"
             );
         }
-        let good = ["137", "hls-1080p", "audio.en-US_2", "dash-video_1", "a"];
+        // All tried with the bundled yt-dlp, except the plain ones.
+        let good = [
+            "137",
+            "hls-1080p",
+            "audio.en-US_2",
+            "dash-video_1",
+            "a",
+            "hls-audio-Español",
+            "audio:it=1",
+            "a@b",
+            "a*b",
+            "a%b~c",
+        ];
         for id in good {
             assert!(
                 format_args(&exact(Some(id), Some(id), Container::Mp4)).is_ok(),

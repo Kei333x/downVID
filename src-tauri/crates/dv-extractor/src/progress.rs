@@ -158,7 +158,8 @@ fn is_subtitle_file(filename: &str) -> bool {
 /// streams: with `--convert-subs` (set by `download_args`) the subtitles are downloaded and
 /// converted before the video (order verified with yt-dlp 2026.10.26:
 /// `DVPROG …en.vtt` → `DVPP SubtitlesConvertor` → `DVPROG …mp4` → `DVPP Merger`).
-const BEFORE_DOWNLOAD_POSTPROCESSORS: [&str; 1] = ["SubtitlesConvertor"];
+/// `MetadataParser` (`--replace-in-metadata`) runs even earlier, in the `pre_process` stage.
+const BEFORE_DOWNLOAD_POSTPROCESSORS: [&str; 2] = ["SubtitlesConvertor", "MetadataParser"];
 
 fn is_before_download(postprocessor: &str) -> bool {
     BEFORE_DOWNLOAD_POSTPROCESSORS.contains(&postprocessor)
@@ -171,24 +172,39 @@ struct Stream {
     downloaded: u64,
     /// `total_bytes`, otherwise `total_bytes_estimate` (0 = unknown).
     total: Option<u64>,
+    /// `total` comes from `total_bytes`, not from the estimate.
+    total_is_exact: bool,
     fragment_index: Option<u64>,
     fragment_count: Option<u64>,
 }
 
 impl Stream {
     /// Fraction completed, from 0 to 1.
+    ///
+    /// The estimate of a fragmented download is only as good as the sizes of the fragments: if the
+    /// site does not declare them it equals the bytes already downloaded (100% on the first line).
+    /// In that case the completed fragments count; otherwise the estimate applies, up to the end of
+    /// the fragment in progress.
     #[allow(
         clippy::cast_precision_loss,
         reason = "the ratio is only used for a progress bar"
     )]
     fn fraction(&self) -> f64 {
         let ratio = |done: u64, total: u64| (done as f64 / total as f64).clamp(0.0, 1.0);
-        if let Some(total) = self.total {
-            return ratio(self.downloaded, total);
-        }
-        match (self.fragment_index, self.fragment_count) {
-            (Some(index), Some(count)) if count > 0 => ratio(index, count),
-            _ => 0.0,
+        let fragments = self
+            .fragment_index
+            .zip(self.fragment_count.filter(|count| *count > 0));
+        match (self.total, fragments) {
+            (Some(total), Some((index, count))) if !self.total_is_exact && count > 1 => {
+                if self.downloaded >= total {
+                    ratio(index, count)
+                } else {
+                    ratio(self.downloaded, total).min(ratio(index.saturating_add(1), count))
+                }
+            }
+            (Some(total), _) => ratio(self.downloaded, total),
+            (None, Some((index, count))) => ratio(index, count),
+            (None, None) => 0.0,
         }
     }
 }
@@ -236,8 +252,10 @@ impl ProgressTracker {
     fn complete_current(&mut self) {
         if let Some(stream) = self.current.take() {
             self.completed = self.completed.saturating_add(1);
-            self.completed_bytes += stream.downloaded;
-            self.completed_total += stream.total.unwrap_or(stream.downloaded);
+            self.completed_bytes = self.completed_bytes.saturating_add(stream.downloaded);
+            self.completed_total = self
+                .completed_total
+                .saturating_add(stream.total.unwrap_or(stream.downloaded));
             self.last_finished = stream.filename;
         }
     }
@@ -271,12 +289,11 @@ impl ProgressTracker {
             if let Some(done) = tick.downloaded_bytes {
                 stream.downloaded = done;
             }
-            let total = tick
-                .total_bytes
-                .filter(|t| *t > 0)
-                .or_else(|| tick.total_bytes_estimate.filter(|t| *t > 0));
+            let exact = tick.total_bytes.filter(|t| *t > 0);
+            let total = exact.or_else(|| tick.total_bytes_estimate.filter(|t| *t > 0));
             if total.is_some() {
                 stream.total = total;
+                stream.total_is_exact = exact.is_some();
             }
             stream.fragment_index = tick.fragment_index.or(stream.fragment_index);
             stream.fragment_count = tick.fragment_count.or(stream.fragment_count);
@@ -340,10 +357,12 @@ impl ProgressTracker {
 
     /// Bytes downloaded and total (closed streams plus the current one).
     fn bytes(&self) -> (Option<u64>, Option<u64>) {
-        let done = self.completed_bytes + self.current.as_ref().map_or(0, |s| s.downloaded);
+        let done = self
+            .completed_bytes
+            .saturating_add(self.current.as_ref().map_or(0, |s| s.downloaded));
         let total = match &self.current {
             None => Some(self.completed_total),
-            Some(stream) => stream.total.map(|t| self.completed_total + t),
+            Some(stream) => stream.total.map(|t| self.completed_total.saturating_add(t)),
         };
         (Some(done), total)
     }
@@ -423,9 +442,18 @@ mod tests {
 
     #[test]
     fn fixture_hls_fragments() {
-        let (snapshots, files) = run("hls_fragments", 1);
-        check_invariants(&snapshots);
-        assert_eq!(files.len(), 1);
+        // The site does not declare the fragment sizes: the estimate says 100% on every line.
+        for streams in [1, 2] {
+            let (snapshots, files) = run("hls_fragments", streams);
+            check_invariants(&snapshots);
+            assert_eq!(files.len(), 1);
+            assert!(snapshots[0].progress < 0.05, "{:?}", snapshots[0]);
+            let halfway = snapshots
+                .iter()
+                .filter(|s| (0.1..0.9).contains(&s.progress))
+                .count();
+            assert!(halfway > 5, "{halfway}");
+        }
     }
 
     #[test]
@@ -709,6 +737,43 @@ mod tests {
             .unwrap();
         assert!((snap.progress - 1.0).abs() < f64::EPSILON);
         assert_eq!(snap.bytes_total, None);
+    }
+
+    #[test]
+    fn estimate_of_fragments_with_known_sizes_is_used() {
+        let mut tracker = ProgressTracker::new(1);
+        for (index, done, expected) in [(0, 50, 0.05), (4, 450, 0.45), (9, 990, 0.99)] {
+            let snap = tracker
+                .update(&tick(&format!(
+                    r#"{{"status":"downloading","downloaded_bytes":{done},"total_bytes_estimate":1000.0,"fragment_index":{index},"fragment_count":10,"filename":"a"}}"#
+                )))
+                .unwrap();
+            assert!((snap.progress - expected).abs() < 1e-9, "{snap:?}");
+        }
+    }
+
+    #[test]
+    fn huge_sizes_do_not_overflow() {
+        let mut tracker = ProgressTracker::new(3);
+        for name in ["a", "b", "c"] {
+            for status in ["downloading", "finished"] {
+                let snap = tracker
+                    .update(&tick(&format!(
+                        r#"{{"status":"{status}","downloaded_bytes":18446744073709551615,"total_bytes":18446744073709551615,"filename":"{name}"}}"#
+                    )))
+                    .unwrap();
+                assert_eq!(snap.bytes_done, Some(u64::MAX));
+                assert_eq!(snap.bytes_total, Some(u64::MAX));
+            }
+        }
+    }
+
+    #[test]
+    fn title_repair_does_not_end_the_download() {
+        let mut tracker = ProgressTracker::new(1);
+        let line = parse_line(r#"DVPP {"status":"started","postprocessor":"MetadataParser"}"#);
+        assert!(tracker.update(&line).is_none());
+        assert_eq!(tracker.phase(), ProgressPhase::Download);
     }
 
     #[test]

@@ -5,8 +5,8 @@ expression: format_choices(& info)
 {
   "video": [
     {
-      "label": "1920p",
-      "height": 1920,
+      "label": "1074p",
+      "height": 1074,
       "fps": 30.0,
       "dynamicRange": "sdr",
       "codec": "av1",
@@ -15,8 +15,8 @@ expression: format_choices(& info)
       "estimatedSize": 23804663
     },
     {
-      "label": "1280p",
-      "height": 1280,
+      "label": "716p",
+      "height": 716,
       "fps": 30.0,
       "dynamicRange": "sdr",
       "codec": "av1",
@@ -25,8 +25,8 @@ expression: format_choices(& info)
       "estimatedSize": 16362937
     },
     {
-      "label": "1080p",
-      "height": 1080,
+      "label": "604p",
+      "height": 604,
       "fps": 30.0,
       "dynamicRange": "sdr",
       "codec": "av1",
@@ -35,8 +35,8 @@ expression: format_choices(& info)
       "estimatedSize": 12365428
     },
     {
-      "label": "854p",
-      "height": 854,
+      "label": "478p",
+      "height": 478,
       "fps": 30.0,
       "dynamicRange": "sdr",
       "codec": "avc",
@@ -45,8 +45,8 @@ expression: format_choices(& info)
       "estimatedSize": 8166222
     },
     {
-      "label": "640p",
-      "height": 640,
+      "label": "358p",
+      "height": 358,
       "fps": 30.0,
       "dynamicRange": "sdr",
       "codec": "av1",
@@ -55,8 +55,8 @@ expression: format_choices(& info)
       "estimatedSize": 5243515
     },
     {
-      "label": "426p",
-      "height": 426,
+      "label": "238p",
+      "height": 238,
       "fps": 30.0,
       "dynamicRange": "sdr",
       "codec": "av1",
@@ -65,8 +65,8 @@ expression: format_choices(& info)
       "estimatedSize": 2505671
     },
     {
-      "label": "256p",
-      "height": 256,
+      "label": "144p",
+      "height": 144,
       "fps": 30.0,
       "dynamicRange": "sdr",
       "codec": "avc",
@@ -75,8 +75,8 @@ expression: format_choices(& info)
       "estimatedSize": 2162925
     },
     {
-      "label": "256p",
-      "height": 256,
+      "label": "144p",
+      "height": 144,
       "fps": 15.0,
       "dynamicRange": "sdr",
       "codec": "vp9",
@@ -106,7 +106,7 @@ expression: format_choices(& info)
       "label": "Opus 4 kbit/s",
       "codec": "opus",
       "abr": 3.645,
-      "formatId": "249",
+      "formatId": "251",
       "language": null,
       "estimatedSize": 40118
     }

@@ -25,11 +25,15 @@ struct Rule {
 /// `Private` and the text explains that a login may be needed.
 const PLAYLIST_MESSAGE: &str = "The playlist does not exist or is private. If it is yours, log in to the site from the Accounts section and try again; if you are already logged in, check that you used the right account.";
 
+/// The ids chosen in the analysis can disappear before the download starts.
+const FORMAT_GONE_MESSAGE: &str =
+    "The chosen quality is no longer available. Analyze the link again and choose another one.";
+
 /// Table of patterns, in decreasing priority order (first = most specific).
 ///
 /// Order matters: `Private`, `AgeRestricted` and `RateLimited` (anti-bot) must come before
 /// `LoginRequired`, because yt-dlp always adds the `--cookies` hint; `Unavailable`
-/// (HTTP 404) and `RateLimited` (HTTP 429) must come before `Network`, because the lines all
+/// (HTTP 404), `RateLimited` (HTTP 429) and `LoginRequired` (HTTP 401) must come before `Network`, because the lines all
 /// start with `Unable to download webpage`.
 static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     let table: &[(ErrorCode, &str, Option<&'static str>)] = &[
@@ -45,7 +49,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         ),
         (
             ErrorCode::Drm,
-            r"DRM.?protected|protected by DRM|DRM.?encrypted|encrypted with DRM",
+            r"DRM.?protect(?:ed|ion)|protected by DRM|DRM.?encrypted|encrypted with DRM",
             None,
         ),
         (
@@ -75,7 +79,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         ),
         (
             ErrorCode::NotStarted,
-            r"Premieres in|live event will begin|live event has not started|has not started yet|is an upcoming premiere",
+            r"Premieres in|live event will begin|live event has not started|has not started yet|is an upcoming premiere|is not currently live",
             None,
         ),
         (
@@ -85,13 +89,18 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         ),
         (
             ErrorCode::LoginRequired,
-            r"members.?only|Join this channel|only available for registered users|login required|requires authentication|--cookies|\bsign in\b",
+            r"members.?only|Join this channel|only available for registered users|login required|requires authentication|requires payment|HTTP Error 401|--cookies|\bsign in\b",
             None,
         ),
         (
             ErrorCode::Unavailable,
             r"Video unavailable|video is unavailable|video is not available|has been removed|has been terminated|HTTP Error 404|HTTP Error 410|does not exist|no longer available|Requested entity was not found",
             None,
+        ),
+        (
+            ErrorCode::Unknown,
+            r"Requested format is not available",
+            Some(FORMAT_GONE_MESSAGE),
         ),
         (
             ErrorCode::Unsupported,
@@ -449,6 +458,12 @@ mod tests {
             classify_line("ERROR: [youtube:tab] PL1: YouTube said: The playlist does not exist."),
             Some(ErrorCode::Private)
         );
+    }
+
+    #[test]
+    fn vanished_format_has_a_dedicated_message() {
+        let error = fixture_error("unknown__requested_format_not_available.txt");
+        assert_eq!(error.message, FORMAT_GONE_MESSAGE);
     }
 
     #[test]

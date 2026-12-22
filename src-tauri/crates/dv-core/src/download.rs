@@ -220,12 +220,21 @@ pub struct PlaylistRef {
 /// Windows-valid folder name derived from a title: forbidden characters replaced with
 /// `_`, no trailing dots or spaces, reserved names (`CON`, `NUL`, `COM1`…) avoided, at most
 /// 80 characters. An empty title becomes "Playlist".
+///
+/// The name must come out of yt-dlp unchanged, because the finished file is accepted only inside
+/// this folder: `$` and `%` are replaced too (yt-dlp expands environment variables in `-P`) and
+/// "spaces" means all the Unicode ones (it strips them at the end of the path).
 pub fn safe_dir_name(title: &str) -> String {
     const MAX_CHARS: usize = 80;
     let mut name: String = title
         .chars()
         .map(|c| {
-            if c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') {
+            if c.is_control()
+                || matches!(
+                    c,
+                    '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*' | '$' | '%'
+                )
+            {
                 '_'
             } else {
                 c
@@ -233,7 +242,9 @@ pub fn safe_dir_name(title: &str) -> String {
         })
         .take(MAX_CHARS)
         .collect();
-    let trimmed_len = name.trim_end_matches(['.', ' ']).len();
+    let trimmed_len = name
+        .trim_end_matches(|c: char| c == '.' || c.is_whitespace())
+        .len();
     name.truncate(trimmed_len);
     let name = name.trim_start().to_owned();
     if name.is_empty() {
@@ -330,6 +341,16 @@ mod tests {
         assert_eq!(safe_dir_name("a\tb"), "a_b");
         assert_eq!(safe_dir_name("a\\b"), "a_b");
         assert_eq!(safe_dir_name(&"é".repeat(200)).chars().count(), 80);
+    }
+
+    /// yt-dlp expands variables and strips Unicode spaces in `-P`: the names must not change.
+    #[test]
+    fn safe_dir_name_is_left_alone_by_yt_dlp() {
+        assert_eq!(safe_dir_name("A$$AP mix"), "A__AP mix");
+        assert_eq!(safe_dir_name("%TEMP% ${HOME}"), "_TEMP_ _{HOME}");
+        assert_eq!(safe_dir_name("Mix\u{a0}"), "Mix");
+        assert_eq!(safe_dir_name("\u{3000}名前.\u{3000}\u{2003} ."), "名前");
+        assert_eq!(safe_dir_name("\u{a0}\u{3000}"), "Playlist");
     }
 
     #[test]

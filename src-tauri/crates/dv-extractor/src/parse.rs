@@ -1,6 +1,6 @@
 //! Parser of the `yt-dlp -J` JSON and grouping of formats.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 
 use dv_core::choice::{AudioCodec, AudioOption, FormatChoices, VideoCodec, VideoOption};
@@ -8,6 +8,9 @@ use dv_core::media::{
     AnalyzeResult, DynamicRange, Format, MediaInfo, PlaylistEntry, PlaylistInfo, SubtitleTrack,
 };
 use serde::Deserialize;
+
+use crate::analyze::host_of;
+use crate::lenient;
 
 /// Key of an audio row: family, name of the "other" codec (empty for known ones), abr, language.
 type AudioKey = (AudioCodec, String, u32, Option<String>);
@@ -22,85 +25,149 @@ pub enum ParseError {
 }
 
 // ---------------------------------------------------------------------------
-// "Raw" structs: everything optional, yt-dlp omits fields differently for every site.
+// "Raw" structs: everything optional, yt-dlp omits fields differently for every site. Every field is
+// read with `lenient`: an odd value loses only itself.
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct RawInfo {
-    #[serde(rename = "_type")]
+    #[serde(rename = "_type", deserialize_with = "lenient::text")]
     kind: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     id: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     title: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     extractor: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     extractor_key: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     webpage_url: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     original_url: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     uploader: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     channel: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     channel_url: Option<String>,
+    #[serde(deserialize_with = "lenient::number")]
     duration: Option<f64>,
+    #[serde(deserialize_with = "lenient::text")]
     thumbnail: Option<String>,
-    thumbnails: Option<Vec<RawThumbnail>>,
+    #[serde(deserialize_with = "lenient::items")]
+    thumbnails: Vec<RawThumbnail>,
+    #[serde(deserialize_with = "lenient::text")]
     upload_date: Option<String>,
+    #[serde(deserialize_with = "lenient::boolean")]
     is_live: Option<bool>,
+    #[serde(deserialize_with = "lenient::text")]
     live_status: Option<String>,
-    formats: Option<Vec<RawFormat>>,
-    subtitles: Option<BTreeMap<String, Vec<RawSubtitle>>>,
-    automatic_captions: Option<BTreeMap<String, Vec<RawSubtitle>>>,
-    chapters: Option<Vec<serde_json::Value>>,
+    #[serde(deserialize_with = "lenient::items")]
+    formats: Vec<RawFormat>,
+    #[serde(deserialize_with = "lenient::lists")]
+    subtitles: BTreeMap<String, Vec<RawSubtitle>>,
+    #[serde(deserialize_with = "lenient::lists")]
+    automatic_captions: BTreeMap<String, Vec<RawSubtitle>>,
+    #[serde(deserialize_with = "lenient::items")]
+    chapters: Vec<RawChapter>,
+    #[serde(deserialize_with = "lenient::number")]
     playlist_count: Option<f64>,
+    #[serde(deserialize_with = "lenient::slots")]
     entries: Option<Vec<Option<RawEntry>>>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct RawThumbnail {
+    #[serde(deserialize_with = "lenient::text")]
     url: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct RawFormat {
+    #[serde(deserialize_with = "lenient::text")]
     format_id: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     format_note: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     ext: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     vcodec: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     acodec: Option<String>,
+    #[serde(deserialize_with = "lenient::number")]
     width: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
     height: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
     fps: Option<f64>,
+    #[serde(deserialize_with = "lenient::text")]
     dynamic_range: Option<String>,
+    #[serde(deserialize_with = "lenient::number")]
     tbr: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
     vbr: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
     abr: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
     filesize: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
     filesize_approx: Option<f64>,
+    #[serde(deserialize_with = "lenient::text")]
     protocol: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     language: Option<String>,
+    #[serde(deserialize_with = "lenient::number")]
     audio_channels: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
     language_preference: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
+    preference: Option<f64>,
+    #[serde(deserialize_with = "lenient::number")]
+    source_preference: Option<f64>,
 }
+
+/// Only the number of chapters matters.
+#[derive(Debug, Default, Deserialize)]
+struct RawChapter {}
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct RawSubtitle {
+    #[serde(deserialize_with = "lenient::text")]
     ext: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     name: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct RawEntry {
+    #[serde(rename = "_type", deserialize_with = "lenient::text")]
+    kind: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     id: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     url: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     webpage_url: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     title: Option<String>,
+    #[serde(deserialize_with = "lenient::number")]
     duration: Option<f64>,
+    #[serde(deserialize_with = "lenient::text")]
     thumbnail: Option<String>,
-    thumbnails: Option<Vec<RawThumbnail>>,
+    #[serde(deserialize_with = "lenient::items")]
+    thumbnails: Vec<RawThumbnail>,
+    #[serde(deserialize_with = "lenient::text")]
     uploader: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     channel: Option<String>,
+    #[serde(deserialize_with = "lenient::slots")]
+    entries: Option<Vec<Option<RawEntry>>>,
 }
 
 // ---------------------------------------------------------------------------
@@ -109,7 +176,7 @@ struct RawEntry {
 
 /// Converts the output of `yt-dlp -J` (single or `--flat-playlist`) into `AnalyzeResult`.
 pub fn parse_analysis(json: &str) -> Result<AnalyzeResult, ParseError> {
-    let raw: RawInfo = serde_json::from_str(json)?;
+    let raw: RawInfo = lenient::from_str(json)?;
     if raw.kind.as_deref() == Some("playlist") || raw.entries.is_some() {
         parse_playlist(raw).map(AnalyzeResult::Playlist)
     } else {
@@ -122,17 +189,8 @@ fn non_empty(s: Option<String>) -> Option<String> {
 }
 
 /// Last thumbnail of the list (in yt-dlp the best one) if `thumbnail` is missing.
-fn pick_thumbnail(
-    thumbnail: Option<String>,
-    thumbnails: Option<Vec<RawThumbnail>>,
-) -> Option<String> {
-    non_empty(thumbnail).or_else(|| {
-        thumbnails
-            .unwrap_or_default()
-            .into_iter()
-            .rev()
-            .find_map(|t| non_empty(t.url))
-    })
+fn pick_thumbnail(thumbnail: Option<String>, thumbnails: Vec<RawThumbnail>) -> Option<String> {
+    non_empty(thumbnail).or_else(|| thumbnails.into_iter().rev().find_map(|t| non_empty(t.url)))
 }
 
 fn extractor_name(extractor: Option<String>, key: Option<String>) -> String {
@@ -147,7 +205,6 @@ fn parse_video(raw: RawInfo) -> Result<MediaInfo, ParseError> {
     let duration = raw.duration;
     let formats = raw
         .formats
-        .unwrap_or_default()
         .into_iter()
         .filter_map(|f| convert_format(f, duration))
         .collect();
@@ -168,40 +225,110 @@ fn parse_video(raw: RawInfo) -> Result<MediaInfo, ParseError> {
         is_live: raw.is_live == Some(true) || raw.live_status.as_deref() == Some("is_live"),
         formats,
         subtitles,
-        has_chapters: raw.chapters.is_some_and(|c| !c.is_empty()),
+        has_chapters: !raw.chapters.is_empty(),
     })
 }
 
+/// Playlist or channel. Many sites give neither a title nor an `id`: the title falls back to the
+/// `id` and then to the host, the `id` to the address.
 fn parse_playlist(raw: RawInfo) -> Result<PlaylistInfo, ParseError> {
-    let id = non_empty(raw.id).ok_or(ParseError::MissingField("id"))?;
-    let title = non_empty(raw.title).ok_or(ParseError::MissingField("title"))?;
-    let entries = raw
-        .entries
-        .unwrap_or_default()
-        .into_iter()
-        .enumerate()
-        .filter_map(|(i, e)| e.and_then(|e| convert_entry(i, e)))
-        .collect();
+    let webpage_url = non_empty(raw.webpage_url)
+        .or_else(|| non_empty(raw.original_url))
+        .unwrap_or_default();
+    let id = non_empty(raw.id);
+    let title = non_empty(raw.title)
+        .or_else(|| id.clone())
+        .or_else(|| non_empty(Some(host_of(&webpage_url).to_owned())))
+        .ok_or(ParseError::MissingField("title"))?;
+    let id = id
+        .or_else(|| non_empty(Some(webpage_url.clone())))
+        .unwrap_or_else(|| title.clone());
+    let raw_entries = raw.entries.unwrap_or_default();
+    let has_nested = raw_entries.iter().flatten().any(is_nested_playlist);
+    let mut entries = Vec::new();
+    collect_entries(raw_entries, &webpage_url, &mut entries);
+    let mut entry_count = raw.playlist_count.and_then(to_u32);
+    if has_nested {
+        // Positions and count referred to the nested lists: they now refer to the items.
+        let mut seen = HashSet::new();
+        entries.retain(|entry| seen.insert(entry.url.clone()));
+        for (position, entry) in entries.iter_mut().enumerate() {
+            entry.index = item_number(position);
+        }
+        entry_count = u32::try_from(entries.len()).ok();
+    }
     Ok(PlaylistInfo {
         id,
         extractor: extractor_name(raw.extractor, raw.extractor_key),
-        webpage_url: non_empty(raw.webpage_url)
-            .or_else(|| non_empty(raw.original_url))
-            .unwrap_or_default(),
+        webpage_url,
         title,
         uploader: non_empty(raw.uploader).or_else(|| non_empty(raw.channel)),
-        entry_count: raw.playlist_count.and_then(to_u32),
+        entry_count,
         entries,
     })
 }
 
-/// Playlist item: without an `id` or without a URL it cannot be downloaded, so it is dropped.
+/// A list inside the list, with its items: the root of a `YouTube` channel gives one per tab
+/// (Videos, Live, Shorts). A `multi_video` (parts of one video) is an item.
+fn is_nested_playlist(entry: &RawEntry) -> bool {
+    entry.kind.as_deref() == Some("playlist") && entry.entries.is_some()
+}
+
+/// Appends the items of a list found at `page`, with those of the nested lists in their place.
+fn collect_entries(raw: Vec<Option<RawEntry>>, page: &str, entries: &mut Vec<PlaylistEntry>) {
+    for (position, entry) in raw.into_iter().enumerate() {
+        let Some(mut entry) = entry else { continue };
+        if is_nested_playlist(&entry) {
+            let page = non_empty(entry.webpage_url).unwrap_or_default();
+            collect_entries(entry.entries.unwrap_or_default(), &page, entries);
+            continue;
+        }
+        if is_video_of_page(&entry, page) {
+            entry.url = Some(item_url(page, item_number(position)));
+        }
+        entries.extend(convert_entry(position, entry));
+    }
+}
+
+/// `true` for one of several videos of the same page (a post with two clips): it is already
+/// resolved, `webpage_url` is the page of the list and `url` is at most a media file.
+fn is_video_of_page(entry: &RawEntry, page: &str) -> bool {
+    !page.is_empty()
+        && entry.kind.as_deref().is_none_or(|kind| kind == "video")
+        && entry.webpage_url.as_deref() == Some(page)
+}
+
+fn item_number(position: usize) -> u32 {
+    u32::try_from(position + 1).unwrap_or(u32::MAX)
+}
+
+/// Fragment that tells apart the videos of one page. It never reaches the site.
+const ITEM_MARKER: &str = "#downvid-item=";
+
+/// Address of the video number `item` (1-based) of `page`, read back by [`split_item_url`].
+fn item_url(page: &str, item: u32) -> String {
+    if item == 1 {
+        page.to_owned()
+    } else {
+        format!("{page}{ITEM_MARKER}{item}")
+    }
+}
+
+/// Address to download and number of the item to take from it if it turns out to be a list: the
+/// one written by the analysis for a page with several videos, otherwise 1.
+pub(crate) fn split_item_url(url: &str) -> (&str, u32) {
+    url.rsplit_once(ITEM_MARKER)
+        .and_then(|(page, item)| Some((page, item.parse().ok().filter(|item| *item > 0)?)))
+        .unwrap_or((url, 1))
+}
+
+/// Playlist item. Only an address is needed to download it: without one it is dropped, while a
+/// missing `id` (common outside `YouTube`) is replaced by the address.
 fn convert_entry(position: usize, e: RawEntry) -> Option<PlaylistEntry> {
-    let id = non_empty(e.id)?;
     let url = non_empty(e.url).or_else(|| non_empty(e.webpage_url))?;
     Some(PlaylistEntry {
-        index: u32::try_from(position + 1).unwrap_or(u32::MAX),
-        id,
+        index: item_number(position),
+        id: non_empty(e.id).unwrap_or_else(|| url.clone()),
         url,
         title: non_empty(e.title),
         duration_s: e.duration,
@@ -211,12 +338,11 @@ fn convert_entry(position: usize, e: RawEntry) -> Option<PlaylistEntry> {
 }
 
 /// Line of `--print "%(.{_type,id,…,webpage_url,original_url})j"`: the fields of [`RawEntry`] plus
-/// the type and the requested address.
+/// the requested address.
 #[derive(Debug, Default, Deserialize)]
 #[serde(default)]
 struct RawPrinted {
-    #[serde(rename = "_type")]
-    kind: Option<String>,
+    #[serde(deserialize_with = "lenient::text")]
     original_url: Option<String>,
     #[serde(flatten)]
     entry: RawEntry,
@@ -229,11 +355,11 @@ struct RawPrinted {
 /// (`_type: "url"`, an analysed video has no `_type`), no `id` or no address. The URL is
 /// `webpage_url` (never `url`, which for a resolved video is the media file), then `original_url`.
 pub fn parse_printed_entry(line: &str, position: usize) -> Option<PlaylistEntry> {
-    let printed: RawPrinted = serde_json::from_str(line.trim()).ok()?;
-    if printed.kind.as_deref().is_some_and(|kind| kind != "video") {
+    let printed: RawPrinted = lenient::from_str(line.trim()).ok()?;
+    let mut entry = printed.entry;
+    if entry.id.is_none() || entry.kind.as_deref().is_some_and(|kind| kind != "video") {
         return None;
     }
-    let mut entry = printed.entry;
     entry.url = None;
     entry.webpage_url = non_empty(entry.webpage_url).or_else(|| non_empty(printed.original_url));
     convert_entry(position, entry)
@@ -260,14 +386,13 @@ fn normalize_codec(c: Option<String>) -> Option<String> {
     c.filter(|v| !v.is_empty() && v != "none")
 }
 
-/// Subtitles of a section. Excludes `live_chat`; ordered by language code (the map is sorted).
+/// Subtitles of a section. Excludes `live_chat` and languages without files; ordered by language code (the map is sorted).
 fn convert_subtitles(
-    map: Option<BTreeMap<String, Vec<RawSubtitle>>>,
+    map: BTreeMap<String, Vec<RawSubtitle>>,
     automatic: bool,
 ) -> Vec<SubtitleTrack> {
-    map.unwrap_or_default()
-        .into_iter()
-        .filter(|(lang, _)| lang != "live_chat")
+    map.into_iter()
+        .filter(|(lang, items)| lang != "live_chat" && !items.is_empty())
         .map(|(lang, items)| {
             let name = items.iter().find_map(|i| non_empty(i.name.clone()));
             let mut exts: Vec<String> = Vec::new();
@@ -348,6 +473,8 @@ fn convert_format(f: RawFormat, duration: Option<f64>) -> Option<Format> {
         language: non_empty(f.language),
         audio_channels: f.audio_channels.and_then(to_u32),
         language_preference: f.language_preference.and_then(to_i32),
+        preference: f.preference.and_then(to_i32),
+        source_preference: f.source_preference.and_then(to_i32),
     })
 }
 
@@ -440,9 +567,16 @@ fn is_hdr(f: &Format) -> bool {
     f.dynamic_range.is_some_and(DynamicRange::is_hdr)
 }
 
-/// Grouping key of the video rows: `(height, rounded fps, hdr)`.
+/// Resolution as people name it: the shorter side, so a vertical 1080x1920 video is "1080p".
+/// It is also what yt-dlp compares in `-S res`.
+fn short_side(f: &Format) -> Option<u32> {
+    let height = f.height?;
+    Some(f.width.filter(|w| *w > 0).map_or(height, |w| w.min(height)))
+}
+
+/// Grouping key of the video rows: `(resolution, rounded fps, hdr)`.
 fn video_group_key(f: &Format) -> Option<(u32, u32, bool)> {
-    Some((f.height?, rounded_fps(f), is_hdr(f)))
+    Some((short_side(f)?, rounded_fps(f), is_hdr(f)))
 }
 
 /// `true` for the direct download protocols (`http`, `https`), preferred over HLS/DASH.
@@ -526,18 +660,39 @@ fn is_default_audio(f: &Format) -> bool {
         .is_some_and(|n| n.to_lowercase().contains("default"))
 }
 
+/// yt-dlp preference value: higher is better, a missing one counts as -1.
+fn preference(value: Option<i32>) -> i32 {
+    value.unwrap_or(-1)
+}
+
 /// Quality comparison between two video streams of the same group (`Greater` = better):
-/// direct protocol, then more efficient codec, then `tbr`.
-fn cmp_video_quality(a: &Format, b: &Format) -> std::cmp::Ordering {
+/// preference of the extractor, original language, direct protocol, then more efficient codec,
+/// then `tbr`, then preference of the source.
+///
+/// The two preferences are at the ends as in yt-dlp's own order (README, "Sorting Formats":
+/// `ie_pref` always before everything, `source` among the last). A video-only stream speaks the
+/// language of `best_audio`, the track it is merged with.
+fn cmp_video_quality(a: &Format, b: &Format, best_audio: Option<&Format>) -> std::cmp::Ordering {
     let rank = |f: &Format| {
         f.vcodec
             .as_deref()
             .map_or(0, |c| video_codec_rank(video_codec_family(c)))
     };
-    is_direct(a)
-        .cmp(&is_direct(b))
+    let language = |f: &Format| {
+        let speaker = if f.acodec.is_none() {
+            best_audio
+        } else {
+            Some(f)
+        };
+        preference(speaker.and_then(|f| f.language_preference))
+    };
+    preference(a.preference)
+        .cmp(&preference(b.preference))
+        .then_with(|| language(a).cmp(&language(b)))
+        .then_with(|| is_direct(a).cmp(&is_direct(b)))
         .then_with(|| rank(a).cmp(&rank(b)))
         .then_with(|| cmp_f64(a.tbr, b.tbr))
+        .then_with(|| preference(a.source_preference).cmp(&preference(b.source_preference)))
 }
 
 /// DRC track (dynamic range compression): `format_id` with a `-drc` suffix or note with "DRC".
@@ -556,8 +711,8 @@ fn is_stereo_or_mono(f: &Format) -> bool {
 /// Quality comparison between two audio streams to pair with the video (`Greater` = better):
 /// original language, non-DRC, at most 2 channels, "default", `abr`, direct protocol.
 fn cmp_audio_quality(a: &Format, b: &Format) -> std::cmp::Ordering {
-    a.language_preference
-        .cmp(&b.language_preference)
+    preference(a.language_preference)
+        .cmp(&preference(b.language_preference))
         .then_with(|| (!is_drc(a)).cmp(&!is_drc(b)))
         .then_with(|| is_stereo_or_mono(a).cmp(&is_stereo_or_mono(b)))
         .then_with(|| is_default_audio(a).cmp(&is_default_audio(b)))
@@ -588,7 +743,8 @@ fn audio_choices(info: &MediaInfo) -> Vec<AudioOption> {
         let key = (codec, raw_name, abr, f.language.clone());
         match audio_groups.iter_mut().find(|(k, _)| *k == key) {
             Some((_, cur)) => {
-                if cmp_audio_quality(f, cur).is_gt() {
+                // yt-dlp lists formats from worst to best: on a tie the later one wins.
+                if cmp_audio_quality(f, cur).is_ge() {
                     *cur = f;
                 }
             }
@@ -615,7 +771,13 @@ fn audio_choices(info: &MediaInfo) -> Vec<AudioOption> {
                 c == codec && n == name && l == lang && (a - abr).abs() <= 0.1 * a.max(abr)
             })
     });
-    audio_groups.sort_by(|((_, _, a, _), _), ((_, _, b, _), _)| b.cmp(a));
+    // The UI preselects the first row: the original language comes before the bitrate.
+    audio_groups.sort_by(|((_, _, abr_a, _), a), ((_, _, abr_b, _), b)| {
+        preference(b.language_preference)
+            .cmp(&preference(a.language_preference))
+            .then_with(|| abr_b.cmp(abr_a))
+            .then_with(|| cmp_audio_quality(b, a))
+    });
     audio_groups
         .into_iter()
         .map(|((codec, raw_name, abr, language), f)| {
@@ -643,13 +805,13 @@ fn audio_choices(info: &MediaInfo) -> Vec<AudioOption> {
 pub const ORIGINAL_LABEL: &str = "Original";
 
 /// The only choice for a video with no declared height (direct link to a file): the largest
-/// format, downloaded as is.
+/// format in the original language, downloaded as is.
 fn original_quality(info: &MediaInfo) -> Option<VideoOption> {
     let f = info
         .formats
         .iter()
         .filter(|f| f.vcodec.is_some() && f.height.is_none())
-        .max_by_key(|f| f.filesize.unwrap_or(0))?;
+        .max_by_key(|f| (preference(f.language_preference), f.filesize.unwrap_or(0)))?;
     let audio = if f.acodec.is_none() {
         info.formats
             .iter()
@@ -690,7 +852,8 @@ pub fn format_choices(info: &MediaInfo) -> FormatChoices {
         groups
             .entry(key)
             .and_modify(|cur| {
-                if cmp_video_quality(f, cur).is_gt() {
+                // yt-dlp lists formats from worst to best: on a tie the later one wins.
+                if cmp_video_quality(f, cur, best_audio).is_ge() {
                     *cur = f;
                 }
             })
@@ -699,7 +862,7 @@ pub fn format_choices(info: &MediaInfo) -> FormatChoices {
 
     let video = groups
         .into_iter()
-        .rev() // height, then fps, then HDR: from best to worst
+        .rev() // resolution, then fps, then HDR: from best to worst
         .map(|((height, fps, hdr), f)| {
             let needs_audio = f.acodec.is_none();
             let audio = if needs_audio { best_audio } else { None };
@@ -1141,5 +1304,273 @@ mod tests {
         );
         assert!(c.audio.iter().any(|a| a.label.ends_with("5.1")));
         assert!(c.audio.iter().all(|a| !a.format_id.ends_with("-drc")));
+    }
+
+    fn playlist(json: &str) -> PlaylistInfo {
+        match parse_analysis(json).expect("parse") {
+            AnalyzeResult::Playlist(p) => p,
+            AnalyzeResult::Video(_) => panic!("expected a playlist"),
+        }
+    }
+
+    fn urls(playlist: &PlaylistInfo) -> Vec<&str> {
+        playlist.entries.iter().map(|e| e.url.as_str()).collect()
+    }
+
+    #[test]
+    fn playlist_without_title_or_ids_is_accepted() {
+        let p = playlist(
+            r#"{"_type":"playlist","id":"p","entries":[{"_type":"url","url":"https://a.example/1"}]}"#,
+        );
+        assert_eq!((p.id.as_str(), p.title.as_str()), ("p", "p"));
+        assert_eq!(p.entries.len(), 1);
+        assert_eq!(p.entries[0].id, "https://a.example/1");
+        assert_eq!(p.entries[0].url, "https://a.example/1");
+
+        let p = playlist(
+            r#"{"_type":"playlist","webpage_url":"https://pod.example/feed","entries":[]}"#,
+        );
+        assert_eq!(p.id, "https://pod.example/feed");
+        assert_eq!(p.title, "pod.example");
+        assert!(parse_analysis(r#"{"_type":"playlist","entries":[]}"#).is_err());
+    }
+
+    /// One odd value for each case: the other entries survive.
+    #[test]
+    fn odd_values_lose_only_themselves() {
+        for (odd, kept) in [
+            (r#"{"id":22,"url":"https://a.example/2"}"#, 3),
+            (
+                r#"{"id":"2","url":"https://a.example/2","title":"cut \ud83d"}"#,
+                3,
+            ),
+            (
+                r#"{"id":"2","url":"https://a.example/2","duration":NaN}"#,
+                3,
+            ),
+            (
+                r#"{"id":"2","url":"https://a.example/2","duration":1e999}"#,
+                3,
+            ),
+            (
+                r#"{"id":"2","url":"https://a.example/2","uploader":123,"thumbnails":[null,5]}"#,
+                3,
+            ),
+            (r#""text""#, 2),
+            (r#"{"id":"2","url":{"a":1}}"#, 2),
+        ] {
+            let p = playlist(&format!(
+                r#"{{"_type":"playlist","id":"p","title":"P","entries":[
+                    {{"id":"1","url":"https://a.example/1"}},{odd},{{"id":"3","url":"https://a.example/3"}}]}}"#
+            ));
+            assert_eq!(p.entries.len(), kept, "{odd}");
+            assert_eq!(p.entries[0].id, "1", "{odd}");
+            assert_eq!(p.entries[kept - 1].index, 3, "{odd}");
+        }
+        let info = media_with(
+            r#"[null,{"format_id":22,"vcodec":"avc1","acodec":"mp4a","height":"720"},{"format_id":"x","height":[1]}]"#,
+        );
+        assert_eq!(info.formats.len(), 2);
+        assert_eq!(info.formats[0].format_id, "22");
+        assert_eq!(info.formats[0].height, Some(720));
+
+        let AnalyzeResult::Video(info) = parse_analysis(
+            r#"{"id":7,"title":"t","duration":NaN,"uploader":1,"chapters":null,"is_live":"no",
+                "subtitles":{"it":null,"en":[{"ext":"vtt"}]},"automatic_captions":[]}"#,
+        )
+        .unwrap() else {
+            panic!("expected a video");
+        };
+        assert_eq!(
+            (info.id.as_str(), info.uploader.as_deref()),
+            ("7", Some("1"))
+        );
+        assert_eq!(info.duration_s, None);
+        let languages: Vec<_> = info.subtitles.iter().map(|s| s.lang.as_str()).collect();
+        assert_eq!(languages, ["en"]);
+    }
+
+    #[test]
+    fn printed_entry_with_a_lone_surrogate_is_read() {
+        let entry = parse_printed_entry(
+            r#"{"id": 5, "title": "cut \ud83d", "webpage_url": "https://social.example/5"}"#,
+            0,
+        )
+        .expect("video");
+        assert_eq!(entry.id, "5");
+        assert_eq!(entry.title.as_deref(), Some("cut \u{fffd}"));
+    }
+
+    /// The root of a `YouTube` channel contains its tabs: the videos are listed, not the tabs.
+    #[test]
+    fn channel_root_lists_the_videos_of_its_tabs() {
+        let path = format!("{FIXTURES}/../feed/channel_root_tabs.json");
+        let p = playlist(&std::fs::read_to_string(path).unwrap());
+        assert!(p.entries.len() > 3, "{}", p.entries.len());
+        assert!(p.entries.iter().all(|e| {
+            !["/videos", "/streams", "/shorts"]
+                .iter()
+                .any(|tab| e.url.ends_with(tab))
+        }));
+        let indexes: Vec<u32> = p.entries.iter().map(|e| e.index).collect();
+        let count = u32::try_from(p.entries.len()).unwrap();
+        assert_eq!(indexes, (1..=count).collect::<Vec<_>>());
+        assert_eq!(p.entry_count, Some(count));
+    }
+
+    #[test]
+    fn nested_lists_are_flattened_without_duplicates() {
+        let p = playlist(
+            r#"{"_type":"playlist","id":"c","title":"C","playlist_count":3,"entries":[
+                {"_type":"playlist","id":"t1","webpage_url":"https://a.example/videos","entries":[
+                    {"_type":"url","id":"1","url":"https://a.example/1"},null,
+                    {"_type":"playlist","entries":[{"_type":"url","id":"2","url":"https://a.example/2"}]}]},
+                {"_type":"playlist","id":"t2","webpage_url":"https://a.example/live","entries":[
+                    {"_type":"url","id":"1","url":"https://a.example/1"}]},
+                {"_type":"url","id":"3","url":"https://a.example/3"},
+                {"_type":"playlist","id":"t3","webpage_url":"https://a.example/more"}]}"#,
+        );
+        assert_eq!(
+            urls(&p),
+            [
+                "https://a.example/1",
+                "https://a.example/2",
+                "https://a.example/3",
+                "https://a.example/more"
+            ]
+        );
+        assert_eq!(p.entries[3].index, 4);
+        assert_eq!(p.entry_count, Some(4));
+    }
+
+    /// Several videos in one page: the page is the only address they have in common.
+    #[test]
+    fn videos_of_the_same_page_are_told_apart_by_their_number() {
+        let p = playlist(
+            r#"{"_type":"playlist","id":"post","title":"P","webpage_url":"https://a.example/post","entries":[
+                {"id":"post-1","webpage_url":"https://a.example/post","url":"https://cdn.example/1.mp4"},
+                {"_type":"video","id":"post-2","webpage_url":"https://a.example/post"},
+                {"_type":"url","id":"x","url":"https://a.example/x","webpage_url":"https://a.example/post"}]}"#,
+        );
+        let items: Vec<_> = urls(&p).into_iter().map(split_item_url).collect();
+        assert_eq!(
+            items,
+            [
+                ("https://a.example/post", 1),
+                ("https://a.example/post", 2),
+                ("https://a.example/x", 1)
+            ]
+        );
+    }
+
+    #[test]
+    fn item_number_is_read_only_from_the_marker() {
+        for url in [
+            "https://a.example/v#t=2",
+            "https://a.example/v#downvid-item=0",
+            "https://a.example/v#downvid-item=x",
+        ] {
+            assert_eq!(split_item_url(url), (url, 1));
+        }
+        assert_eq!(
+            split_item_url("https://a.example/#/v#downvid-item=12"),
+            ("https://a.example/#/v", 12)
+        );
+    }
+
+    #[test]
+    fn vertical_video_is_named_by_its_short_side() {
+        let c = format_choices(&media_with(
+            r#"[{"format_id":"s","vcodec":"avc1","acodec":"mp4a","width":608,"height":1080},
+                {"format_id":"b","vcodec":"avc1","acodec":"mp4a","width":1080,"height":1920},
+                {"format_id":"w","vcodec":"avc1","acodec":"mp4a","width":2560,"height":1090},
+                {"format_id":"n","vcodec":"avc1","acodec":"mp4a","height":480}]"#,
+        ));
+        let rows: Vec<_> = c
+            .video
+            .iter()
+            .map(|v| (v.label.as_str(), v.height, v.video_format_id.as_str()))
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                ("1090p", 1090, "w"),
+                ("1080p", 1080, "b"),
+                ("608p", 608, "s"),
+                ("480p", 480, "n")
+            ]
+        );
+    }
+
+    #[test]
+    fn first_audio_row_is_the_original_language() {
+        let c = format_choices(&media_with(
+            r#"[{"format_id":"ar","vcodec":"none","acodec":"mp4a.40.2","abr":129.5,"language":"ar","language_preference":-1},
+                {"format_id":"de","vcodec":"none","acodec":"mp4a.40.2","abr":192,"language":"de"},
+                {"format_id":"en-low","vcodec":"none","acodec":"mp4a.40.2","abr":48,"language":"en","language_preference":10},
+                {"format_id":"en","vcodec":"none","acodec":"mp4a.40.2","abr":129.5,"language":"en","language_preference":10}]"#,
+        ));
+        let ids: Vec<_> = c.audio.iter().map(|a| a.format_id.as_str()).collect();
+        assert_eq!(ids, ["en", "en-low", "de", "ar"]);
+    }
+
+    #[test]
+    fn audio_description_never_beats_the_main_track() {
+        let c = format_choices(&media_with(
+            r#"[{"format_id":"v","vcodec":"avc1","acodec":"none","height":720},
+                {"format_id":"main","vcodec":"none","acodec":"mp4a.40.2","abr":128},
+                {"format_id":"AD","vcodec":"none","acodec":"mp4a.40.2","abr":128,"language_preference":-10}]"#,
+        ));
+        assert_eq!(c.video[0].audio_format_id.as_deref(), Some("main"));
+        let ids: Vec<_> = c.audio.iter().map(|a| a.format_id.as_str()).collect();
+        assert_eq!(ids, ["main"]);
+    }
+
+    /// Winner among streams of the same row, listed as yt-dlp does (worst first).
+    #[test]
+    fn best_stream_of_a_row_follows_yt_dlp() {
+        let winner = |formats: &str| {
+            let c = format_choices(&media_with(formats));
+            assert_eq!(c.video.len(), 1, "{formats}");
+            c.video[0].video_format_id.clone()
+        };
+        let muxed = r#""vcodec":"avc1","acodec":"mp4a","height":720,"tbr":1000"#;
+        // Original language before anything else.
+        assert_eq!(
+            winner(&format!(
+                r#"[{{"format_id":"en",{muxed},"language_preference":10}},{{"format_id":"de",{muxed},"protocol":"https","language_preference":-1}}]"#
+            )),
+            "en"
+        );
+        // On a tie the later one.
+        assert_eq!(
+            winner(&format!(
+                r#"[{{"format_id":"a",{muxed}}},{{"format_id":"b",{muxed}}}]"#
+            )),
+            "b"
+        );
+        // A watermarked copy has a higher bitrate but a lower preference.
+        assert_eq!(
+            winner(
+                r#"[{"format_id":"mark","vcodec":"avc1","acodec":"mp4a","height":720,"tbr":3000,"preference":-2},
+                    {"format_id":"clean","vcodec":"avc1","acodec":"mp4a","height":720,"tbr":1000}]"#
+            ),
+            "clean"
+        );
+        assert_eq!(
+            winner(&format!(
+                r#"[{{"format_id":"good",{muxed},"source_preference":1}},{{"format_id":"mirror",{muxed}}}]"#
+            )),
+            "good"
+        );
+        // A video-only stream has no language: it takes the one of its audio track.
+        assert_eq!(
+            winner(
+                r#"[{"format_id":"hls","vcodec":"avc1","acodec":"mp4a","height":720,"protocol":"m3u8_native","language_preference":10},
+                    {"format_id":"en","vcodec":"none","acodec":"opus","language_preference":10},
+                    {"format_id":"av1","vcodec":"av01","acodec":"none","height":720,"protocol":"https"}]"#
+            ),
+            "av1"
+        );
     }
 }

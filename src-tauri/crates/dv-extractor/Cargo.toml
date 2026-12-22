@@ -17,6 +17,8 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 regex.workspace = true
+# Parses the addresses that pages report (already in the tree through reqwest and tauri).
+url = "2"
 
 [lints]
 workspace = true

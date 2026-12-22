@@ -1,0 +1,2 @@
+# captured: 2026-12-22, yt-dlp 2026.12.12, command: yt-dlp --ignore-config <local server that answers 401>
+ERROR: [generic] x: Unable to download webpage: HTTP Error 401: Unauthorized (caused by <HTTPError 401: Unauthorized>)

@@ -1,0 +1,2 @@
+# source: yt-dlp source yt_dlp/extractor/tvp.py (yt-dlp 2026.11.23)
+ERROR: [tvp:vod] 123456: Video requires payment and log-in, but log-in is not implemented
