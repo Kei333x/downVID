@@ -29,7 +29,7 @@ keeps a queue, and remembers your choices.
 - **Subtitles.** Choose the languages; save them as separate files or embed them in the video.
 - **Smart Mode.** Set your preferred format once; after that a pasted link starts downloading immediately.
 - **Clipboard watcher** (optional, off by default). Copy a link and downVID offers to download it.
-- **Subscriptions.** Follow a channel and new videos are downloaded automatically.
+- **Subscriptions.** Follow a channel or a playlist and new videos are downloaded automatically.
 - **Sign in when you need to.** Log in to a site in a built-in window to reach content that needs an account.
   Sign-in cookies are saved encrypted with Windows DPAPI in a folder with restricted permissions, and are
   only sent to the site they belong to.

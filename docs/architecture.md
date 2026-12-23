@@ -33,6 +33,9 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
 - **Local by default.** Settings, history and sign-in cookies stay on the computer. Cookies are encrypted
   with the Windows Data Protection API (DPAPI) and the folders that hold them are restricted to the current
   user and `SYSTEM`.
+- **A proxy covers everything.** When one is set, yt-dlp, its updater and the sign-in and page search windows go
+  through it, WebRTC included, and thumbnails are not loaded. A window that cannot use that kind of proxy does not
+  open: nothing falls back to the direct connection.
 
 ## Repository layout
 
@@ -40,14 +43,17 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
 |---|---|
 | `src/` | The interface. `app/` holds layout and providers, `features/<name>/` one folder per area (`downloads`, `analyze`, `playlist`, `subscriptions`, `accounts`, `components`, `settings`), `i18n/` the English and Italian strings. |
 | `src/bindings.ts` | Generated TypeScript types and command wrappers. |
+| `public/` | Files served unchanged: `theme.js` applies the saved theme before the first paint. |
 | `src-tauri/src/` | The Tauri application: thin `#[tauri::command]` functions in `api/`, typed events, window management. |
 | `src-tauri/crates/` | The Rust libraries listed below. |
 | `src-tauri/binaries/` | Helper executables, downloaded by `scripts/fetch-sidecars.ps1` (not stored in git). |
+| `src-tauri/installer-hooks.nsh` | Addition to the uninstaller: removes downVID's data folders if the user asks for it. |
 | `src-tauri/sidecars.lock.json` | Pinned versions, URLs and SHA-256 checksums of the helper executables. |
 | `scripts/` | Checks, end-to-end and regression runners, fixture capture, helper download, license file generators. |
 | `licenses/` | License texts of the bundled helper programs and of the compiled-in libraries, plus the source locations of the helper programs (`SOURCES.md`). Shipped with the installer. |
 | `tests/fixtures/` | Sanitized samples of yt-dlp and ffprobe output used by the parser tests. |
 | `tests/e2e/` | End-to-end scenarios that drive the real application through the Chrome DevTools Protocol. |
+| `tests/regress-urls.txt` | The public videos of the regression run, described in `tests/regress/README.md`. |
 
 ## Rust crates
 
@@ -72,12 +78,18 @@ processing are not reimplemented: they are done by yt-dlp and FFmpeg, which down
    untrusted: only `http(s)` addresses outside this computer and the local network (unless the page itself is in it) are
    passed on to yt-dlp, a "video" must have the extension of a media file, and it gets the user's cookies only if it is on the
    same site as the link the user gave. The check looks at the address: redirects and DNS answers are not covered.
+   The download keeps the page link and, beside it, the address found. A manual retry searches the page again, since that
+   address may have expired, and goes back to the old one if the search finds nothing and it still works.
 3. The user picks quality and format, and the choice is turned into a yt-dlp format selector. With Smart Mode
    the saved preset is applied and the link is queued directly, without the dialog.
 4. `dv-queue` schedules the job, starts yt-dlp inside a Windows Job Object so that no helper process
-   outlives the application, and parses its progress lines into typed events for the interface.
+   outlives the application, and parses its progress lines into typed events for the interface. Network errors and rate
+   limits are retried automatically. Closing the application pauses the running downloads; the next start resumes
+   those, and only those, if the user turned that setting on.
 5. yt-dlp calls FFmpeg to merge, convert and embed metadata as required, and moves the file to the chosen
-   folder. downVID then runs ffprobe on the result and records the job in the history.
+   folder. downVID then runs ffprobe on the result and records the job in the history. Only an unreadable file is
+   deleted, so that a retry can download it again. A readable file that is not what was requested is kept and reported as
+   an error, and a video without sound completes with a notice.
 
 ## Testing
 

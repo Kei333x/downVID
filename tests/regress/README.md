@@ -21,8 +21,8 @@ and saved in `src-tauri/target/regress-report.md`.
 
 ## Duration
 
-About 2 minutes for the whole list (about 22 downloads, almost all under 3 minutes of content; the longest
-are the 10-minute videos). It depends on the network.
+From 2 to 6 minutes for the whole list (22 downloads, almost all under 3 minutes of content; the longest
+are the 10-minute videos). It depends on the network and on the sites: Archive.org alone can take 5 minutes.
 
 ## Format of `tests/regress-urls.txt`
 
@@ -52,8 +52,8 @@ is not empty, has the extension of the requested container and ffprobe finds the
 
 Archive.org `Popeye_forPresident` offers only mp4 240p and ogv (Theora). A `360-mp4` request used to pick
 the ogv stream, and the remux to MP4 failed with `FfmpegFailed` ("Conversion failed!"). With the MP4 container the
-selector in `dv-extractor/src/format.rs` therefore excludes `ogv` streams first (`[ext!=ogv]`). The line
-uses `360-mp4` and covers this case.
+selector in `dv-extractor/src/format.rs` therefore excludes `ogv` streams (`[ext!=ogv]`) and the codecs that MP4 cannot
+hold, such as VP8 and Theora. The line uses `360-mp4` and covers this case.
 
 ## Other notes
 
