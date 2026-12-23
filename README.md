@@ -76,6 +76,10 @@ pnpm tauri dev
 pnpm tauri build
 ```
 
+To give the installer to someone else, build it with `pwsh scripts/build-installer.ps1`: it keeps the names of your
+folders, and so your Windows user name, out of the executable. Read
+[If you redistribute an installer](THIRD-PARTY-NOTICES.md#if-you-redistribute-an-installer) first.
+
 ## How it is built
 
 downVID is a [Tauri 2](https://tauri.app) application: a Rust back end and a React + TypeScript interface
