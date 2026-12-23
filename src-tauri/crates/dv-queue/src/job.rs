@@ -293,7 +293,7 @@ async fn run_analysis(
         result = async {
             let found = analyze_with_page(inner, page, &tools, to_replace.is_some()).await;
             match to_replace {
-                Some(old) if !is_video(&found.0) && still_works(page, old, &tools).await => None,
+                Some(old) if found.1.is_none() && still_works(page, old, &tools).await => None,
                 _ => Some(found),
             }
         } => result,

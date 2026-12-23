@@ -514,6 +514,47 @@ async fn retry_keeps_the_found_video_if_the_page_does_not_give_it_again() {
     }
 }
 
+/// yt-dlp could not read the page when the video was chosen, but now it can (it was updated): what
+/// it finds may be another video, so the chosen one stays as long as its address works.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn retry_keeps_the_found_video_if_yt_dlp_now_reads_the_page() {
+    const LINK: &str = "https://youtu.be/jNQXAC9IVRw";
+    for (name, gone, expected) in [
+        ("page-retry-readable", "nothing.example", VIDEO),
+        ("page-retry-readable-expired", "cdn.example", LINK),
+    ] {
+        let (h, search) = setup(
+            name,
+            Answer::Nothing,
+            &[
+                ("FAKE_YTDLP_UNSUPPORTED", "nothing.example"),
+                ("FAKE_YTDLP_UNEXTRACTABLE", gone),
+                ("FAKE_YTDLP_SCENARIO", "fail-network-then-ok"),
+                ("FAKE_YTDLP_FAILS", "1"),
+            ],
+        )
+        .await;
+        let mut config = h.config();
+        config.page_search = Some(search.clone());
+        let queue = h.start(config).await;
+        let mut new = from_dialog(&h, VIDEO, exact(Some("0"), None));
+        LINK.clone_into(&mut new.url);
+        let title = new.title.clone();
+        let id = queue.enqueue(new).await.unwrap().id;
+        h.sink.wait_status(&id, S::Error).await;
+        queue.retry(&id).await.unwrap();
+        h.sink.wait_status(&id, S::Done).await;
+
+        let last = urls(&h).pop();
+        assert_eq!(last, Some(format!("download {expected}")), "{name}");
+        assert_eq!(search.calls.load(Ordering::SeqCst), 0);
+        if expected == VIDEO {
+            assert_eq!(h.row(&id).await.title, title);
+        }
+        queue.shutdown().await;
+    }
+}
+
 /// The dialog also searches the page when yt-dlp knows the site but fails to read it: the retry
 /// of such a download must search again too.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
