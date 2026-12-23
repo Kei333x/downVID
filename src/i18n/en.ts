@@ -192,7 +192,7 @@ export const en: Translations = {
     advanced: {
       filenameTemplate: "File name template",
       filenameHint:
-        "Available fields: %(title)s, %(id)s, %(uploader)s, %(upload_date)s. Example: %(title)s [%(id)s].%(ext)s",
+        "Available fields: %(title)s, %(id)s, %(uploader)s, %(upload_date)s. Example: %(title).100s [%(id)s].%(ext)s",
       embedMetadata: "Embed metadata",
       embedThumbnail: "Embed cover art",
       embedChapters: "Embed chapters",

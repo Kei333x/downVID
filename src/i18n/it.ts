@@ -190,7 +190,7 @@ export const it = {
     advanced: {
       filenameTemplate: "Modello del nome del file",
       filenameHint:
-        "Campi disponibili: %(title)s, %(id)s, %(uploader)s, %(upload_date)s. Esempio: %(title)s [%(id)s].%(ext)s",
+        "Campi disponibili: %(title)s, %(id)s, %(uploader)s, %(upload_date)s. Esempio: %(title).100s [%(id)s].%(ext)s",
       embedMetadata: "Incorpora i metadati",
       embedThumbnail: "Incorpora la copertina",
       embedChapters: "Incorpora i capitoli",

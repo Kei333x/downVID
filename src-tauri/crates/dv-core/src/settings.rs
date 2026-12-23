@@ -53,7 +53,7 @@ pub struct Settings {
     pub max_concurrent: u32,
     /// Automatically resume at startup the downloads interrupted on exit.
     pub resume_on_start: bool,
-    /// yt-dlp filename template (e.g. `%(title)s [%(id)s].%(ext)s`).
+    /// yt-dlp filename template (e.g. `%(title).100s [%(id)s].%(ext)s`).
     #[serde(deserialize_with = "saved_filename_template")]
     #[specta(type = String)]
     pub filename_template: String,

@@ -792,7 +792,7 @@ export type Settings_Deserialize = {
 	maxConcurrent?: number,
 	/**  Automatically resume at startup the downloads interrupted on exit. */
 	resumeOnStart?: boolean,
-	/**  yt-dlp filename template (e.g. `%(title)s [%(id)s].%(ext)s`). */
+	/**  yt-dlp filename template (e.g. `%(title).100s [%(id)s].%(ext)s`). */
 	filenameTemplate?: string,
 	embedMetadata?: boolean,
 	embedThumbnail?: boolean,
@@ -832,7 +832,7 @@ export type Settings_Serialize = {
 	maxConcurrent: number,
 	/**  Automatically resume at startup the downloads interrupted on exit. */
 	resumeOnStart: boolean,
-	/**  yt-dlp filename template (e.g. `%(title)s [%(id)s].%(ext)s`). */
+	/**  yt-dlp filename template (e.g. `%(title).100s [%(id)s].%(ext)s`). */
 	filenameTemplate: string,
 	embedMetadata: boolean,
 	embedThumbnail: boolean,
